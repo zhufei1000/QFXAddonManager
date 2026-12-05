@@ -18,18 +18,24 @@ local function IgnoreQuest(db, questID, trivial)
         or (db.ignoreOldExpansion and Compat.IsQuestFromOlderExpansion(questID))
 end
 
-local function CanSelectAvailable(db, count)
-    if not db.preventMulti then return true end
-    local npc = type(UnitGUID) == "function" and UnitGUID("npc") or nil
-    -- Remember this NPC after a manual selection, even if only one offer is
-    -- left. No foreign-frame state or saved NPC history is needed.
-    if count > 1 then blockedNPC = npc or false; return false end
-    if blockedNPC ~= nil and blockedNPC == (npc or false) then return false end
-    blockedNPC = nil
-    return true
+local function TrackNPC()
+    local npc
+    if type(UnitGUID) == "function" then npc = UnitGUID("npc") end
+    if issecretvalue and issecretvalue(npc) then npc = nil end
+    npc = npc or false
+    -- An interaction with a different NPC clears the previous hold even
+    -- when the new NPC has no eligible offers or Shift pauses acceptance.
+    if blockedNPC ~= npc then blockedNPC = nil end
+    return npc
 end
 
-local function HandleGossip(db)
+local function CanSelectAvailable(db, count, npc)
+    if not db.preventMulti then return true end
+    if count > 1 then blockedNPC = npc; return false end
+    return blockedNPC == nil
+end
+
+local function HandleGossip(db, npc)
     local gossip = C_GossipInfo
     if not gossip then return end
     if db.autoTurnIn and ShiftAllows(db, "turnIn")
@@ -49,10 +55,10 @@ local function HandleGossip(db)
             first, count = first or quest.questID, count + 1
         end
     end
-    if first and CanSelectAvailable(db, count) then gossip.SelectAvailableQuest(first) end
+    if first and CanSelectAvailable(db, count, npc) then gossip.SelectAvailableQuest(first) end
 end
 
-local function HandleGreeting(db)
+local function HandleGreeting(db, npc)
     if db.autoTurnIn and ShiftAllows(db, "turnIn") and type(GetNumActiveQuests) == "function"
         and type(GetActiveTitle) == "function" and type(SelectActiveQuest) == "function" then
         for index = 1, GetNumActiveQuests() do
@@ -67,16 +73,16 @@ local function HandleGreeting(db)
         local trivial, _, _, _, questID = GetAvailableQuestInfo(index)
         if not IgnoreQuest(db, questID, trivial) then first, count = first or index, count + 1 end
     end
-    if first and CanSelectAvailable(db, count) then SelectAvailableQuest(first) end
+    if first and CanSelectAvailable(db, count, npc) then SelectAvailableQuest(first) end
 end
 
 local function OnEvent(_, event)
     local db = ns.GetModuleDB(KEY)
     if not db.enabled or (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
     if event == "GOSSIP_SHOW" then
-        HandleGossip(db)
+        HandleGossip(db, TrackNPC())
     elseif event == "QUEST_GREETING" then
-        HandleGreeting(db)
+        HandleGreeting(db, TrackNPC())
     elseif event == "QUEST_DETAIL" then
         if not db.autoAccept or not ShiftAllows(db, "accept") or type(GetQuestID) ~= "function"
             or type(AcceptQuest) ~= "function" then return end

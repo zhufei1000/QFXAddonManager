@@ -208,7 +208,9 @@ load("Core/AddonModes.lua"); load("Core/ModeMaps.lua")
 load("Core/AddonClasses.lua")
 loadConfig("UI/AddonClasses.lua")
 loadConfig("UI/MinimapButtons.lua")
-loadConfig("UI/Controls.lua"); loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua"); loadConfig("UI/DetailPanel.lua"); loadConfig("UI/ReloadPrompt.lua"); loadConfig("UI/AddonModes.lua"); loadConfig("UI/ModeMaps.lua"); loadConfig("UI/MainFrame.lua")
+loadConfig("UI/Controls.lua"); loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua")
+loadConfig("UI/CurseForgeSummaries.lua"); loadConfig("UI/CurseForgeRankedSummaries.lua"); loadConfig("UI/DetailPanel.lua")
+loadConfig("UI/ReloadPrompt.lua"); loadConfig("UI/AddonModes.lua"); loadConfig("UI/ModeMaps.lua"); loadConfig("UI/MainFrame.lua")
 AM.InitDB(); AM.db.ui.lastCategory = "all"; AM.State.category = "all"; AM.Widgets.ApplyBrand()
 AM.Print = function(text) AM.lastPrint = text end
 AM.ScanAddOns = function(newDisplaySession)
@@ -605,11 +607,47 @@ for _, row in ipairs({ UI.detailPanel.factoryContent:GetChildren() }) do
         assert(actions <= 2, "Right actions contain only Open Options and optional Restore Defaults")
     end
 end
-local detailedNoteFound = false
-for _, child in ipairs({ UI.detailPanel.factoryContent:GetChildren() }) do
-    if child:IsShown() and child._text and child._text:GetText() == AM.L.HANDYNOTES_DESCRIPTION then detailedNoteFound = true end
+local function HasDetailNote(text)
+    for _, child in ipairs({ UI.detailPanel.factoryContent:GetChildren() }) do
+        if child:IsShown() and child._text and child._text:GetText() == text then return true end
+    end
 end
-assert(detailedNoteFound, "Right notes must display the full localized plugin description")
+assert(HasDetailNote(AM.L.HANDYNOTES_DESCRIPTION), "An addon without a verified summary keeps its existing description")
+local auctionSummary = ({
+    enUS = "Makes it easier to use the auction house and track the value of items",
+    zhCN = "让拍卖行更易用，并帮你追踪物品价格。",
+    zhTW = "讓拍賣場更好用，並幫你追蹤物品價格。",
+})[AM.GetLocale()]
+local auction = { type = "singleAddon", name = "Auctionator", title = "Auctionator", adapted = true, notes = "TOC note" }
+AM.SelectItem(auction); UI.RefreshDetail()
+assert(HasDetailNote(auctionSummary) and not HasDetailNote("TOC note"), "Adapted details show the localized CurseForge summary")
+auction.adapted = false
+UI.RefreshDetail()
+assert(HasDetailNote("TOC note") and not HasDetailNote(auctionSummary), "Unadapted details never receive an official summary")
+assert(UI.GetCurseForgeSummary({ adapted = true, missing = true }, "QFXSkillAlerts"), "Optional adapted cards keep their summary when not installed")
+assert(not UI.GetCurseForgeSummary({ adapted = true }, "QFXSkillAlerts_Config"), "A child must not inherit the primary's summary")
+local cfGameMetadata, cfReads = AM.API.GetAddOnMetadata, 0
+AM.API.GetAddOnMetadata = function(name, field)
+    assert(field == "X-Curse-Project-ID")
+    cfReads = cfReads + 1
+    if name == "Atlas" then return "301" end
+    if name == "OneForAll" then return "999999" end
+end
+assert(UI.GetCurseForgeSummary(auction, "Atlas") == nil and cfReads == 0)
+assert(UI.GetCurseForgeSummary({ adapted = true }, "Atlas"))
+assert(UI.GetCurseForgeSummary({ adapted = true }, "ATLAS") and cfReads == 1, "A shared folder's project ID is read only once")
+assert(not UI.GetCurseForgeSummary({ adapted = true }, "OneForAll"), "A different project's fork must keep its own notes")
+assert(not UI.GetCurseForgeSummary({ adapted = true }, "AtlasLootClassic"), "A shared folder without a verified TOC ID falls back")
+AM.API.GetAddOnMetadata = cfGameMetadata
+local bags = { type = "singleAddon", name = "BetterBags", title = "BetterBags", adapted = true, notes = "Generic ranked TOC note" }
+local bagsSummary = ({
+    enUS = "A total bag replacement for World of Warcraft, successor to AdiBags!",
+    zhCN = "彻底替换魔兽世界原生背包界面，是 AdiBags 的后继插件。",
+    zhTW = "完整取代魔獸世界原生背包介面的插件，是 AdiBags 的後繼插件。",
+})[AM.GetLocale()]
+AM.SelectItem(bags); UI.RefreshDetail()
+assert(HasDetailNote(bagsSummary) and not HasDetailNote("Generic ranked TOC note"), "Generic ranked cards also render the packed project Summary")
+AM.SelectItem(data[2]); UI.RefreshDetail()
 local function buttonByText(parent, text)
     for _, f in ipairs(frames) do
         if f.kind == "Button" and f._lbl and f._lbl:GetText() == text then

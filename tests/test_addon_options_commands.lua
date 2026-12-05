@@ -9,7 +9,14 @@ AM.Cache.addons.CustomRoot, AM.Cache.addons.customroot = info, info
 AM.Cache.addons.Technical = { name = "Technical", technical = true }
 AM.Cache.addons.Child = { name = "Child" }
 AM.Cache.addonChildren = { Child = true }
-AM.ScanAddOns = function() end
+AM.Cache.list = {info}
+local scans, details, refreshes = 0, 0, 0
+AM.ScanAddOns = function() scans = scans + 1; AM.scanDirty = nil end
+AM.UI = {
+    frame = { IsShown = function() return true end },
+    Refresh = function() refreshes = refreshes + 1 end,
+    RefreshDetail = function() details = details + 1 end,
+}
 AM.Print = function(message) AM.lastPrint = message end
 
 assert(not AM.CanSetAddonOptionsCommand("Missing"))
@@ -30,7 +37,9 @@ local function Open(text)
 end
 SLASH_CUSTOMTEST1 = "/testaddon"
 SlashCmdList = { CUSTOMTEST = Open }
+AM.scanDirty = nil
 assert(AM.OpenRegisteredOptions("CustomRoot") and opened == 1 and argument == "config advanced")
+assert(scans == 0 and details == 1 and refreshes == 0, "Opening loaded settings only refreshes the detail pane")
 SlashCmdList = {}
 hash_SlashCmdList = { ["/TESTADDON"] = Open }
 hash_ChatTypeInfoList = { ["/TESTADDON"] = "CUSTOMTEST" }
@@ -47,6 +56,7 @@ assert(not AM.OpenRegisteredOptions("CustomRoot") and opened == 2)
 InCombatLockdown = nil
 hash_SlashCmdList = nil
 assert(not AM.OpenRegisteredOptions("CustomRoot") and AM.lastPrint == "Command unavailable")
+assert(scans == 0, "A failed setting on a clean cache does not rescan")
 
 info.loaded, info.lod = false, true
 local loads = 0
@@ -60,6 +70,10 @@ AM.IsAddonClassBlocked = function() return true end
 assert(not AM.OpenRegisteredOptions("CustomRoot") and loads == 0)
 AM.IsAddonClassBlocked = nil
 assert(AM.OpenRegisteredOptions("CustomRoot") and loads == 1 and opened == 3)
+assert(scans == 1 and refreshes == 1, "A successful on-demand load refreshes the full cache once")
+AM.API.LoadAddOn = function() return false, "Missing dependency" end
+assert(not AM.OpenRegisteredOptions("CustomRoot") and AM.lastPrint == "Missing dependency")
+assert(scans == 1, "A failed on-demand load does not rescan a clean cache")
 info.loaded = true
 assert(AM.SetAddonOptionsCommand("CustomRoot", ""))
 assert(not AM.GetAddonOptionsCommand("CustomRoot") and not AM.OpenRegisteredOptions("CustomRoot"))
@@ -87,4 +101,7 @@ local native
 AM.RegisterAddon("CustomRoot", { openOptions = function() native = true end })
 assert(not AM.CanSetAddonOptionsCommand("CustomRoot") and not AM.GetAddonOptionsCommand("CustomRoot"))
 assert(AM.OpenRegisteredOptions("CustomRoot") and native and opened == 3)
+assert(scans == 2 and refreshes == 2, "A dirty registration cache is rebuilt even without a load")
+AM.Cache.list = nil
+assert(AM.OpenRegisteredOptions("CustomRoot") and scans == 3, "A cold cache is initialized on the first open")
 print("PASS: saved settings commands, addon-only slash dispatch, native precedence and combat/class/load guards")

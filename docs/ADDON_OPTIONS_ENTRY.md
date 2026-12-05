@@ -19,12 +19,17 @@
 - 正式服和无限服的卡片、右栏“打开设置”按钮与公开 API 都通过 `OpenRegisteredOptions` 调用插件注册的 `openOptions`。两个例外在该回调中打开独立窗口 `QFXAddonManagerAddonSettingsFrame`。
 - `AM.API.OpenAddonSettings(name, tabKey)` 可在管理中心主窗口打开前调用。入口先准备适配器，再解析启动器。战斗中拦截，按需载入沿用职业限制，载入失败时显示原因。可选 `tabKey` 会原样传给 `openOptions`，用于 QFXSystemBar 等插件的原生页定位。
 - 重入保护覆盖按需载入和设置回调。旧版插件若回调管理中心，再入调用返回 `false`，成功或失败后清除保护标记。
+- 普通设置启动不重新枚举插件。只有新的按需载入成功、缓存标脏或尚未建立扫描缓存时，才重建列表；已打开的管理中心在其他情况下只刷新右栏。
 - 关闭主窗口会关闭独立设置窗口，并触发原 `OnSettingsHide` 预览清理。
 - 独立窗口复用 `QFXManagerHost`，页面定义、滚动位置、两级标签和懒创建行为不变。
 
 ## 普通适配（原生入口）
 
-以下插件只注册卡片、电源与 `openOptions`，不再注册 `embeddedSettings`。旧页面函数（原 `legacySettings`）已删除。
+普通插件不再各自维护 Lua 适配脚本。分类、父子包、技术包、可选卡片及必要的原生设置入口由通用目录维护：`Integration/Catalog/Common.lua`、`Retail.lua` 和 `Forever.lua`。这三份文件只声明数据，由 `Integration/Catalog.lua` 与榜单共用的注册入口处理。优先用已验证的原生入口，未知插件仍使用榜单的暴雪分类匹配。命令、方法和配置分类只在用户点击后解析；无独立设置界面的插件不会新增窗口。
+
+按名称打开暴雪设置的显式配方和榜单共用分类索引：仅从顶级插件分类解析唯一的匹配项，忽略同名系统分类和子分类；出现多个同名顶级插件分类时不猜测。已登记的原生函数、命令或分类 ID 入口不受此规则影响。
+
+语音预设数据、导入与原生设置入口保留在 QFXSkillAlerts 的适配器中；它自己的配置包继续负责渲染。普通条目不注册 `embeddedSettings`，原有初始化、存档和三语 CurseForge 摘要不变。
 
 | 插件 | 原生入口 |
 | --- | --- |
@@ -75,12 +80,14 @@
 ## 已删除的影子设置层
 
 - `Integration/Adapters/NativeSettings.lua`：第三方影子页面模型，已删除。
-- `AceSettings.lua` 中的 `A.AceSettings` 页面镜像已删除，只保留 `A.OpenAce` 原生 AceConfig 启动器。
-- `ThirdPartyCatalog` 的 `settings` 字段与 `A.ModelSettings` 引用已删除。
+- AceConfig 只保留通用原生对话框启动器，不在管理中心镜像设置树。
+- 原第三方目录的条目已合并为通用数据，保留运行时已安装条目的兼容视图。
 - 第三方与自有适配器的 `legacySettings` 页面构建代码已删除。
 
 ## 验证
 
+- `lua tests/test_native_catalog.lua`：目录无逐插件回调，检查原生命令、API、Ace 和原有模块关系。
+- `lua tests/test_cf_forever_adapters.lua`：验证双端隔离、无限服原生入口和专属例外。
 - 本地开发工作区可运行 `lua tools/validate_addon_options_entry.lua enUS`（及 zhCN/zhTW），验证独立窗口、原生入口、战斗拦截和关闭联动。
 - `lua tools/validate_qfxui_installer_settings.lua enUS`：QfxUI_Installer 专属页保留，普通插件无专属页。
 - `lua tools/validate_external_settings.lua enUS`：PetStatusAlert/QFXTip/QFXSystemBar 原生入口。

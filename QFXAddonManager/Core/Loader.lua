@@ -327,11 +327,13 @@ function QFXAM.OpenRegisteredOptions(name, quiet, ...)
     end
     local lod = (info and info.lod) or (not info and API.IsAddOnLoadOnDemand and API.IsAddOnLoadOnDemand(name))
 
+    local loadedNow = false
     QFXAM.__openingOptions = true
     local ok, result, reason = pcall(function()
         if lod and not loaded then
             local success, loadReason = API.LoadAddOn(name)
             if not success then return false, loadReason end
+            loadedNow = true
         end
         return open((unpack or table.unpack)(openArgs, 1, openCount))
     end)
@@ -339,7 +341,12 @@ function QFXAM.OpenRegisteredOptions(name, quiet, ...)
     if not ok or result == false then
         QFXAM.Print((not ok and result) or reason or L.OPEN_OPTIONS_FAILED or "Options unavailable.")
     end
-    QFXAM.ScanAddOns()
-    RefreshUI()
+    local cache, ui = QFXAM.Cache, QFXAM.UI
+    if loadedNow or QFXAM.scanDirty or not (cache and cache.list) then
+        QFXAM.ScanAddOns()
+        RefreshUI()
+    elseif ui and ui.frame and ui.frame:IsShown() and ui.RefreshDetail then
+        ui.RefreshDetail()
+    end
     return ok and result ~= false
 end

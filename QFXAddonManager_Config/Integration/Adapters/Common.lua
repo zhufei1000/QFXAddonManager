@@ -132,21 +132,6 @@ function A.OpenEmbeddedSettings(name, tabKey)
     return false
 end
 
--- Modern Settings requires the registered category ID, not its display name.
-function A.NativeCategory(name)
-    return A.NativeOptions(function()
-        local panel, settings = rawget(_G, "SettingsPanel"), rawget(_G, "Settings")
-        if not panel or not panel.GetAllCategories or not settings or not settings.OpenToCategory then return false end
-        for _, category in ipairs(panel:GetAllCategories()) do
-            if category:GetName() == name then
-                settings.OpenToCategory(category:GetID())
-                return true
-            end
-        end
-        return false
-    end)
-end
-
 -- Registration and layout only; plugin adapters own their APIs and settings.
 function A.Register(name, data)
     if not A.IsInstalled(name) then return end

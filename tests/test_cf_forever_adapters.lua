@@ -19,11 +19,13 @@ for _, project in ipairs(ranking) do
     installed[project.name] = project
 end
 local retailOnly = {}
-for line in io.lines(root .. "QFXAddonManager_Config/QFXAddonManager_Config.toc") do
-    local name = line:match("^Integration[\\/]Adapters[\\/]([^\\/]+)%.lua%s+%[AllowLoadGameType standard%]%s*$")
-    if name then retailOnly[#retailOnly + 1] = name end
-end
-assert(#retailOnly > 0, "Missing Retail-only TOC entries")
+local catalogEnv = { _G = { QFXAddonManager = { AdapterUtils = {
+    ApplyCatalog = function(rows)
+        for _, row in ipairs(rows) do retailOnly[#retailOnly + 1] = row.name end
+    end,
+} } } }
+assert(loadfile(root .. "QFXAddonManager_Config/Integration/Catalog/Retail.lua", "t", catalogEnv))()
+assert(#retailOnly > 0, "Missing Retail-only directory recipes")
 for _, name in ipairs(retailOnly) do installed[name] = {} end
 for _, name in ipairs({"QFXBeggar", "QfxUI_Installer", "QFXSystemBar", "QFXSkillAlerts", "Lueur"}) do installed[name] = {} end
 installed.DungeonsForever, installed.DF_CNLocale = {}, {}
@@ -34,7 +36,7 @@ end
 
 local function session(gameType, addons)
     local forever = gameType == "camelot"
-    GetBuildInfo = function() return "", "", "", forever and 16001 or 120105 end
+    GetBuildInfo = function() return "", "", "", forever and 16001 or 120107 end
     SlashCmdList = {}
     QFXAddonManagerDB = nil
     local names, queries, loads = {}, {}, {}
@@ -190,9 +192,10 @@ for _, project in ipairs(ranking) do
             SkillUpForever_OnAddonCompartmentClick = mark
         else
             SettingsPanel = {GetAllCategories = function() return {
-                {GetName = function() return entry end, GetID = function() return 42 end},
+                {GetName = function() return entry end, GetID = function() return 42 end,
+                    GetCategorySet = function() return 2 end, HasParentCategory = function() return false end},
             } end}
-            Settings = {OpenToCategory = function(id) assert(id == 42); mark() end}
+            Settings = {CategorySet = {AddOns = 2}, OpenToCategory = function(id) assert(id == 42); mark() end}
         end
         combat = true
         assert(not forever.OpenRegisteredOptions(name) and opened == 0, "Combat allowed " .. name)

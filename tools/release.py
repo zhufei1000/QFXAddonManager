@@ -75,12 +75,15 @@ def check():
             subprocess.run([compiler, "-p", str(path)], check=True, cwd=ROOT)
             syntax_count += 1
     subprocess.run([sys.executable, "tools/audit_localization.py"], check=True, cwd=ROOT)
+    subprocess.run([sys.executable, "tools/build_cf_ranked_summaries.py"], check=True, cwd=ROOT)
     for locale in ("enUS", "zhCN", "zhTW"):
         for test in ("validate_addon_title_language", "validate_class_card_picker"):
             subprocess.run([lua, "tools/" + test + ".lua", locale], check=True, cwd=ROOT)
     for test in ("validate_forever_compat", "validate_forever_toolbox"):
         subprocess.run([lua, "tools/" + test + ".lua"], check=True, cwd=ROOT)
-    for test in ("test_ranked_options", "test_addon_options_commands", "test_manager_refresh", "test_minimap_buttons"):
+    for test in ("test_ranked_options", "test_ranked_summaries", "test_native_catalog", "test_cf_forever_adapters",
+                 "test_addon_options_commands", "test_manager_refresh", "test_minimap_buttons", "test_auto_quest",
+                 "test_retail_1217"):
         subprocess.run([lua, "tests/" + test + ".lua"], check=True, cwd=ROOT)
     print(f"Verified {syntax_count} Lua files and UI behavior in three languages")
 

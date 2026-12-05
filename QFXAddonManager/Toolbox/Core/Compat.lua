@@ -195,7 +195,7 @@ end
 function Compat.IsSupportedRetailInterface()
     local interfaceNumber = Compat.GetInterfaceNumber(0)
     return interfaceNumber == 120005 or interfaceNumber == 120007
-        or interfaceNumber == 120100 or interfaceNumber == 120105
+        or interfaceNumber == 120100 or interfaceNumber == 120105 or interfaceNumber == 120107
         or (interfaceNumber >= 16000 and interfaceNumber < 20000)
 end
 

@@ -107,6 +107,8 @@ assert(#available == 2, "Do not mutate the API's quest list")
 db.ignoreTrivial = false
 Fire("GOSSIP_SHOW")
 available = { { questID = 2 } }; Fire("GOSSIP_SHOW")
+npc = "npc-empty"; available = {}; Fire("QUEST_GREETING")
+npc = "npc-a"; available = { { questID = 2 } }; Fire("GOSSIP_SHOW", "available", 2)
 npc = "npc-b"; Fire("GOSSIP_SHOW", "available", 2)
 available[2] = { questID = 3 }; db.preventMulti = false
 Fire("GOSSIP_SHOW", "available", 2)
@@ -116,6 +118,8 @@ Fire("QUEST_GREETING", "greeting-active", 2)
 active = {}; Fire("QUEST_GREETING", "greeting-available", 1)
 db.preventMulti = true; Fire("QUEST_GREETING")
 available = { { questID = 3 } }; Fire("QUEST_GREETING")
+npc = "npc-empty"; available = { {questID = 4} }; shift = true; Fire("GOSSIP_SHOW")
+npc = "npc-b"; available = { {questID = 3} }; shift = false; Fire("QUEST_GREETING", "greeting-available", 1)
 npc = "npc-c"; Fire("QUEST_GREETING", "greeting-available", 1)
 -- Missing NPC identity still permits a single quest and protects multiple offers.
 npc = nil; Fire("QUEST_GREETING", "greeting-available", 1)

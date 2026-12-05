@@ -14,6 +14,7 @@
 !/tools/
 /tools/*
 !/tools/build_addon.py
+!/tools/build_cf_ranked_summaries.py
 !/tools/release.py
 !/tools/audit_localization.py
 !/tools/locale_deadkey_report.py
@@ -24,6 +25,9 @@
 !/tools/validate_forever_toolbox.lua
 !/tools/toc_lua_files.lua
 !/tests/
+!/data/
+/data/*
+!/data/cf_ranked_summaries.tsv
 !/docs/
 /docs/*
 !/docs/AUTO_RELEASE.md
@@ -34,6 +38,7 @@
 !/docs/CURSEFORGE_FOREVER_TOP100.md
 !/docs/CURSEFORGE_RANKED_TOP1000.md
 !/docs/ADDON_OPTIONS_ENTRY.md
+!/docs/CURSEFORGE_SUMMARIES.md
 !/docs/AUTO_QUEST.md
 !/docs/RELEASE_*.md
 

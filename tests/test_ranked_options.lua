@@ -7,7 +7,7 @@ local function Session(flavor, list, early)
     local calls = { scans = 0, named = 0, loads = 0 }
     QFXAddonManagerDB = nil
     QFXAddonManager = AM
-    GetBuildInfo = function() return "", "", "", flavor == "camelot" and 16001 or 120105 end
+    GetBuildInfo = function() return "", "", "", flavor == "camelot" and 16001 or 120107 end
     for _, path in ipairs({
         "Locale/enUS.lua", "Core/DB.lua", "Core/API.lua", "Core/Registry.lua", "Core/Groups.lua", "Core/Modules.lua",
         "Core/Scanner.lua", "Core/AddonModes.lua", "Core/Loader.lua", "Configs/Categories.lua",
@@ -35,7 +35,7 @@ local function Session(flavor, list, early)
     function API.LoadAddOn() calls.loads = calls.loads + 1; return false end
     if not early then AM.ScanAddOns() end
     local ns = { Manager = AM }
-    for _, path in ipairs({ "Integration/Adapters/Common.lua", "Integration/RankedOptions.lua" }) do
+    for _, path in ipairs({ "Integration/Adapters/Common.lua", "Integration/Catalog.lua", "Integration/RankedOptions.lua" }) do
         assert(loadfile(config .. path))(AM.name, ns)
     end
     return AM, ns, calls

@@ -12,7 +12,10 @@ local function GetPrimaryName(item)
 end
 
 local function GetItemNote(item, primaryInfo)
-    local description = item and QFXAM.Registry.GetDescription(GetPrimaryName(item))
+    local primary = GetPrimaryName(item)
+    local summary = UI.GetCurseForgeSummary and UI.GetCurseForgeSummary(item, primary)
+    if summary then return summary end
+    local description = item and QFXAM.Registry.GetDescription(primary)
     local note = item and (item.notes or (primaryInfo and primaryInfo.notes)) or ""
     if description and description ~= "" then note = description end
     if UI.IsUnadaptedCard(item) then note = UI.WithoutInlineIcons(note) end
@@ -422,7 +425,7 @@ end
 
 function UI.CreateDetailPanel(parent)
     local panel = UI.CreatePanel(parent)
-    panel:SetSize(304, 516)
+    panel:SetSize(304, 516) -- ui-lint: allow qfx/hardcoded-size -- fixed main-window column contract
 
     panel.title = UI.CreateFont(panel, "GameFontNormalLarge", "")
     panel.title:SetPoint("TOPLEFT", 16, -14)
@@ -503,7 +506,7 @@ function UI.CopyDetailName()
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.9, function()
                     if panel.copyButton and panel.copyButton._icon then
-                        panel.copyButton._icon:SetVertexColor(1, 1, 1, 1)
+                        panel.copyButton._icon:SetVertexColor(1, 1, 1, 1) -- ui-lint: allow qfx/hardcoded-colour -- restore untinted artwork
                     end
                 end)
             end
