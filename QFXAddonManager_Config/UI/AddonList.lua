@@ -51,30 +51,23 @@ local function ItemTooltip(slot)
     if not item.protected and not item.missing and item.type ~= "single" then
         lines[#lines + 1] = QFXAM.GetAddonMode() == "global" and L.MODE_POWER_GLOBAL_TIP or L.MODE_POWER_TEMP_TIP
     end
-    local text = table.concat(lines, "\n")
-    return UI.IsUnadaptedCard(item) and UI.WithoutInlineIcons(text) or text
+    return UI.WithoutInlineIcons(table.concat(lines, "\n"))
 end
 
-local function InfoIcon(info, localIconsOnly)
-    if not info then return nil end
-    if localIconsOnly then
-        local icon = UI.GetLocalAddonIcon(info.icon)
-        if icon then return icon, nil, info.iconCoords end
-        return nil
-    end
-    if info.icon or info.iconAtlas then return info.icon, info.iconAtlas, info.iconCoords end
-    return nil
+local function InfoIcon(info)
+    local icon = info and QFXAM.GetLocalAddonIcon(info.icon)
+    if icon then return icon, info.iconCoords end
 end
 
 -- 主插件及其适配配置都没有图标时，回退使用子插件的首个可用图标。
-local function ChildIcon(item, localIconsOnly)
+local function ChildIcon(item)
     for _, child in ipairs(item.children or {}) do
         local info = child
         if type(child) == "string" then
             info = QFXAM.Cache.addons[child] or QFXAM.Cache.addons[string.lower(child)]
         end
-        local icon, atlas, coords = InfoIcon(info, localIconsOnly)
-        if icon or atlas then return icon, atlas, coords end
+        local icon, coords = InfoIcon(info)
+        if icon then return icon, coords end
     end
     return nil
 end
@@ -94,8 +87,7 @@ local function MakeSlot()
         getSubText = function()
             local item = slot.item
             if not item then return "" end
-            local sub = item.titleEN
-            if UI.IsUnadaptedCard(item) then sub = UI.WithoutInlineIcons(sub) end
+            local sub = UI.WithoutInlineIcons(item.titleEN)
             if not sub or sub == "" then return "" end
             local main = UI.GetItemTitle(item)
             if sub == main then return "" end
@@ -104,24 +96,14 @@ local function MakeSlot()
         getIcon = function()
             local item = slot.item
             if not item then return nil end
+            if item.type == "toolboxFeature" then return UI.MEDIA_ICON end
             local primary = item.primary or item.name
             local info = item.source or (primary and QFXAM.Cache.addons[primary]) or item
-            local config = item.moduleData or item.groupData or {}
-            if UI.IsUnadaptedCard(item) then
-                local icon, _, coords = InfoIcon(info, true)
-                if not icon then icon, _, coords = InfoIcon(config, true) end
-                if not icon and item ~= info then icon, _, coords = InfoIcon(item, true) end
-                if not icon then icon, _, coords = ChildIcon(item, true) end
-                return icon or UI.DEFAULT_ADDON_ICON, nil, coords
-            end
-            local icon = info.icon or config.icon or item.icon
-            local atlas = info.iconAtlas or config.iconAtlas or item.iconAtlas
-            local coords = info.iconCoords or config.iconCoords or item.iconCoords
-            if not icon and not atlas then
-                icon, atlas, coords = ChildIcon(item)
-            end
-            if icon or atlas then return icon, atlas, coords end
-            return item.type == "toolboxFeature" and UI.MEDIA_ICON or UI.DEFAULT_ADDON_ICON
+            local icon, coords = InfoIcon(info)
+            if not icon then icon, coords = InfoIcon(item.moduleData or item.groupData) end
+            if not icon and item ~= info then icon, coords = InfoIcon(item) end
+            if not icon then icon, coords = ChildIcon(item) end
+            return icon or UI.DEFAULT_ADDON_ICON, nil, coords
         end,
         tooltip = function() return ItemTooltip(slot) end,
         getHeaderIcons = function()

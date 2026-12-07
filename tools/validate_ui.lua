@@ -206,6 +206,7 @@ load("Libs/QFXGlow.lua")
 load("Core/API.lua"); load("Core/DB.lua"); load("Core/Widgets.lua"); load("Core/Integration.lua")
 load("Core/AddonModes.lua"); load("Core/ModeMaps.lua")
 load("Core/AddonClasses.lua")
+load("Core/Registry.lua")
 loadConfig("UI/AddonClasses.lua")
 loadConfig("UI/MinimapButtons.lua")
 loadConfig("UI/Controls.lua"); loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua")
@@ -220,7 +221,7 @@ end
 local data = {}
 for i = 1, 20 do data[i] = { type = "singleAddon", name = "Addon" .. i, title = "Example Addon " .. i, enabled = i % 2 == 0, loaded = true, protected = i == 1, version = "1.0.0", category = "other", lod = true } end
 data[3].loaded = false
-data[2].icon = "Interface/Icons/Addon2"
+data[2].icon = [[Interface\AddOns\Addon2\Media\Logo.blp]]
 data[2].iconCoords = { 0, .25, 0, .25 }
 data[3].iconAtlas = "TestAddonAtlas"
 data[4].icon = "134400"
@@ -377,14 +378,16 @@ local defaultIcon = [[Interface\AddOns\QFXAddonManager\Media\addon-question-mark
 assert(pairRow._leftSlot.region._icon.texture == defaultIcon, "Missing addon icon must use the bundled question mark")
 -- 主插件与其适配配置都没有图标时，卡片回退使用子插件图标。
 data[1].children = { "AddonMissing", "AddonChild" }
-AM.Cache.addons.AddonChild = { name = "AddonChild", title = "Child", icon = "Interface/Icons/ChildIcon" }
+local childPath = [[Interface\AddOns\AddonChild\Media\Logo.blp]]
+AM.Cache.addons.AddonChild = { name = "AddonChild", title = "Child", icon = childPath }
 UI.RefreshList()
-assert(pairRow._leftSlot.region._icon.texture == "Interface/Icons/ChildIcon", "Missing addon icon must fall back to a child addon icon")
+assert(pairRow._leftSlot.region._icon.texture == childPath, "Missing addon icon must fall back to a local child icon")
 local childInfo = { name = "AddonChild", title = "Child", iconAtlas = "ChildAtlas" }
 data[1].children = { childInfo }
 AM.Cache.addons.AddonChild = childInfo
 UI.RefreshList()
-assert(pairRow._leftSlot.region._icon.atlas == "ChildAtlas", "Child fallback must support atlas-only icons")
+assert(pairRow._leftSlot.region._icon.texture == defaultIcon and not pairRow._leftSlot.region._icon.atlas,
+    "Native child atlas must fall back to bundled artwork")
 childInfo.iconAtlas = nil
 AM.SelectItem(data[1]); UI.RefreshDetail()
 local childTile = UI.detailPanel.childCardsAPI:GetRow(1).tile
@@ -394,19 +397,23 @@ data[1].children = nil
 AM.Cache.addons.AddonChild = nil
 UI.RefreshList()
 assert(pairRow._leftSlot.region._icon.texture == defaultIcon, "Removing child fallback must restore the question mark")
-do
+for _, cardType in ipairs({ "singleBundle", "module", "group" }) do
     local item, slot = data[1], pairRow._leftSlot.region
     local original = { type = item.type, title = item.title, titleEN = item.titleEN, notes = item.notes }
     local localFile = [[Interface\AddOns\AddonChild\Art\Logo.blp]]
     local child = { name = "AddonChild", title = "|T654321:16|tChild", icon = 654321, iconAtlas = "UnverifiedAtlas" }
-    item.type, item.adapted, item.children = "singleBundle", false, { child }
+    local adapted = cardType ~= "singleBundle"
+    item.type, item.adapted, item.children, item.primary = cardType, adapted, { child }, item.name
     item.title, item.titleEN = "|T654321:16|tParent", "|A:UnverifiedAtlas:16:16|aParent"
     item.notes = "|T654321:16|tNotes"
     item.iconAtlas = "UnverifiedAtlas"
+    local config = { icon = 654321, iconAtlas = "UnverifiedAtlas", iconCoords = { 0, .25, 0, .25 } }
+    if cardType == "module" then item.moduleData = config end
+    if cardType == "group" then item.groupData = config end
     local setTexture, setAtlas = methods.SetTexture, methods.SetAtlas
     local atlasRequests = 0
     methods.SetTexture = function(self, path, ...)
-        assert(path ~= 654321 and path ~= [[Interface\Icons\MissingNative]]
+        assert(path ~= 654321 and path ~= "654321" and path ~= [[Interface\Icons\MissingNative]]
             and path ~= [[Interface\AddOns\Test\..\..\Icons\MissingNative]], "Native or escaping path reached SetTexture")
         return setTexture(self, path, ...)
     end
@@ -414,38 +421,50 @@ do
         if atlas == "UnverifiedAtlas" then atlasRequests = atlasRequests + 1 end
         return setAtlas(self, atlas, ...)
     end
-    for _, icon in ipairs({ "654321", [[Interface\Icons\MissingNative]], [[Interface\AddOns\Test\..\..\Icons\MissingNative]] }) do
+    for _, icon in ipairs({ 654321, "654321", [[Interface\Icons\MissingNative]], [[Interface\AddOns\Test\..\..\Icons\MissingNative]] }) do
         item.icon = icon
         UI.RefreshList()
         assert(slot._icon.texture == defaultIcon and not slot._icon.atlas, "Unsafe sources must use bundled fallback")
     end
-    assert(slot._label:GetText() == "Parent", "Unadapted titles must not render inline native icons")
-    local originalLaunch = UI.OpenSelectedNativeOptions
+    assert(slot._label:GetText() == "Parent" and not slot._subLabel:IsShown(), "Inline images must be removed before comparing titles")
+    slot:GetScript("OnEnter")(slot)
+    assert(not GameTooltip:GetText():find("|T", 1, true), "Card tooltips must not render inline native icons")
+    slot:GetScript("OnLeave")(slot)
+    local originalLaunch, opened = UI.OpenSelectedNativeOptions, 0
     assert(AM.GetOpenOptionsOnCardClick(), "Fixture must have auto-open enabled")
-    UI.OpenSelectedNativeOptions = function() error("Unadapted card selection must not open external settings") end
+    UI.OpenSelectedNativeOptions = function() opened = opened + 1 end
     local originalNote, foundNote = W.Note, false
     W.Note = function(self, parent, y, note, ...)
-        assert(note ~= item.notes, "Unadapted notes must not render inline native icons")
+        assert(note ~= item.notes, "Card notes must not render inline native icons")
         if note == "Notes" then foundNote = true end
         return originalNote(self, parent, y, note, ...)
     end
     slot:Click()
-    assert(AM.selected == item and foundNote, "Unadapted card must still show its details")
+    assert(AM.selected == item and foundNote, "Card must still show its details")
+    assert(opened == (adapted and 1 or 0), "Native settings launch must retain its existing behavior")
     local detail = UI.detailPanel.childCardsAPI:GetRow(1).tile._leftRegion
     assert(detail._icon.texture == defaultIcon and detail._label:GetText() == "Child", "Detail child must also use safe artwork")
     child.icon = "Interface/AddOns/AddonChild/Art/Logo.blp"
     UI.RefreshList(); UI.RefreshDetail()
     assert(slot._icon.texture == localFile and detail._icon.texture == localFile, "Keep a real addon file even when an atlas is also advertised")
+    assert(slot._icon.coords[2] == 1, "Rejected adapter artwork must not supply coordinates for a child icon")
+    if adapted then
+        config.icon = [[Interface\AddOns\Addon1\AdapterLogo.blp]]
+        slot._addonRefresh()
+        assert(slot._icon.texture == config.icon and slot._icon.coords[2] == .25, "Keep local adapter art and its coordinates together")
+        config.icon = 654321
+    end
     item.icon = [[Interface\AddOns\Addon1\Logo]]
     UI.RefreshList()
     assert(slot._icon.texture == item.icon, "Allow extensionless TOC paths in the addon directory")
-    assert(atlasRequests == 0, "Unadapted TOC atlas must never reach SetAtlas, even transiently")
+    assert(atlasRequests == 0, "Addon atlas must never reach SetAtlas, even transiently")
     assert(UI.WithoutInlineIcons("|cffffffff|T654321:16|tText|r ||Text") == "|cffffffffText|r ||Text",
         "Strip inline images without changing text colors or literal pipes")
     UI.OpenSelectedNativeOptions, W.Note = originalLaunch, originalNote
     methods.SetTexture, methods.SetAtlas = setTexture, setAtlas
     item.type, item.title, item.titleEN, item.notes = original.type, original.title, original.titleEN, original.notes
     item.adapted, item.icon, item.iconAtlas, item.children = nil, nil, nil, nil
+    item.primary, item.moduleData, item.groupData = nil, nil, nil
     AM.SelectItem(nil); UI.RefreshDetail(); UI.RefreshList()
 end
 local toolbox = AM.Toolbox
@@ -475,8 +494,8 @@ data[3].loaded = true; UI.RefreshList()
 assert(unloadedBody._loaded and unloadedBody.alpha == 1 and not unloadedBody._icon.desaturated, "Loading must restore full color")
 assert(unloadedBody._control._loaded and not unloadedBody._control._state and unloadedBody._control._powerIcon.tint[2] == W.Skin.addonPowerOff[2], "Loading must not change a disabled addon's gray-white power")
 data[3].loaded = false; UI.RefreshList()
-assert(UI.addonListPanel.factoryApi:GetRow(2)._leftSlot.region._icon.atlas == data[3].iconAtlas, "Addon atlas must render")
-assert(UI.addonListPanel.factoryApi:GetRow(2)._rightSlot.region._icon.texture == 134400, "Numeric TOC icons must resolve to texture file IDs")
+assert(UI.addonListPanel.factoryApi:GetRow(2)._leftSlot.region._icon.texture == defaultIcon, "Addon atlas must use bundled artwork")
+assert(UI.addonListPanel.factoryApi:GetRow(2)._rightSlot.region._icon.texture == defaultIcon, "Numeric TOC icon must use bundled artwork")
 local power = pairRow._rightSlot.control._powerIcon
 assert(power.kind == "Texture" and power.texture == [[Interface\AddOns\QFXAddonManager\Media\addon-power.blp]], "Power must use the bundled Lucide texture")
 assert(power:GetWidth() == 18 and power:IsShown() and power.alpha == 1, "Enabled power icon must be visible at 18px")

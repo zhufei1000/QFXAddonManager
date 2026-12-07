@@ -14,11 +14,11 @@ end
 local function GetItemNote(item, primaryInfo)
     local primary = GetPrimaryName(item)
     local summary = UI.GetCurseForgeSummary and UI.GetCurseForgeSummary(item, primary)
-    if summary then return summary end
+    if summary then return UI.WithoutInlineIcons(summary) end
     local description = item and QFXAM.Registry.GetDescription(primary)
     local note = item and (item.notes or (primaryInfo and primaryInfo.notes)) or ""
     if description and description ~= "" then note = description end
-    if UI.IsUnadaptedCard(item) then note = UI.WithoutInlineIcons(note) end
+    note = UI.WithoutInlineIcons(note)
     if note and note ~= "" then return note end
     if item and item.type == "module" then
         return string.format("%s · %d", L.MODULE or "Module", item.installed or 0)
@@ -28,11 +28,11 @@ local function GetItemNote(item, primaryInfo)
         if (item.installed or 0) > 1 then
             return string.format("%s：%d    %s：%d", L.TOTAL or "Total", item.installed or 0, L.LOADED or "Loaded", item.loadedCount or 0)
         end
-        return item.name or ""
+        return UI.WithoutInlineIcons(item.name or "")
     elseif item and item.type == "single" then
         return note
     elseif item and item.type == "singleAddon" then
-        return item.name or ""
+        return UI.WithoutInlineIcons(item.name or "")
     end
     return ""
 end
@@ -98,17 +98,13 @@ local function AppendChildCards(panel, y, W)
                 local function Parent() return GetPrimaryName(QFXAM.GetSelectedItem()) end
                 row.tile = W:AddonButtons(row, 0, {
                     type = "addonToggle", text = "", motion = true,
-                    getText = function() return UI.GetItemTitle(Current(), panel.detailLocalIconsOnly) end,
+                    getText = function() return UI.GetItemTitle(Current()) end,
                     getSubText = function() return Current() and ChildStatus(Current()) or "" end,
                     getIcon = function()
                         local info = Current()
                         if not info then return nil end
-                        if panel.detailLocalIconsOnly then
-                            local icon = UI.GetLocalAddonIcon(info.icon)
-                            if icon then return icon, nil, info.iconCoords end
-                            return UI.DEFAULT_ADDON_ICON
-                        end
-                        if info.icon or info.iconAtlas then return info.icon, info.iconAtlas, info.iconCoords end
+                        local icon = QFXAM.GetLocalAddonIcon(info.icon)
+                        if icon then return icon, nil, info.iconCoords end
                         return UI.DEFAULT_ADDON_ICON
                     end,
                     getValue = function() return Current() and Current().enabled or false end,
@@ -123,7 +119,7 @@ local function AppendChildCards(panel, y, W)
                         local info = Current()
                         if not info then return "" end
                         local text = table.concat({ info.name, ChildStatus(info), info.version or "", info.notes or "" }, "\n")
-                        return panel.detailLocalIconsOnly and UI.WithoutInlineIcons(text) or text
+                        return UI.WithoutInlineIcons(text)
                     end,
                 }, nil, { height = 40, columns = 1 })
                 row.tile:SetColumns(1)
@@ -180,11 +176,10 @@ local function BuildFactoryDetail(panel, item, W)
     local presetStatus = presetName and QFXAM.Presets and QFXAM.Presets.GetStatus(presetName) or nil
     local hasPreset = not (item and item.missing) and presetStatus ~= nil and presetStatus.hasContent == true
     panel.detailChildren = GetItemChildren(item)
-    local localIconsOnly = UI.IsUnadaptedCard(item)
-    panel.detailLocalIconsOnly = localIconsOnly
+    local manualOptionsOnly = UI.IsUnadaptedCard(item)
     local snapshot = item and {
         item.type or false, item.key or item.name or false, primary or false,
-        item.protected and true or false, localIconsOnly,
+        item.protected and true or false, manualOptionsOnly,
         openOptions or false, canEditCommand or false,
         GetItemNote(item, info), item.category or false,
         (info and info.version) or item.version or false,
@@ -195,8 +190,8 @@ local function BuildFactoryDetail(panel, item, W)
         item.companionNote or false, item.companionURL or false,
     } or { false }
     for _, child in ipairs(panel.detailChildren) do
-        for _, value in ipairs({ child.name, UI.GetItemTitle(child, localIconsOnly), child.version or false, child.notes or false,
-            child.icon or false, child.iconAtlas or false, child.iconCoords or false }) do
+        for _, value in ipairs({ child.name, UI.GetItemTitle(child), child.version or false, child.notes or false,
+            child.icon or false, child.iconCoords or false }) do
             snapshot[#snapshot + 1] = value
         end
     end
@@ -270,7 +265,7 @@ local function BuildFactoryDetail(panel, item, W)
                     end,
                 }
             end
-            if item.companionNote then y = W:Note(content, y, item.companionNote) end
+            if item.companionNote then y = W:Note(content, y, UI.WithoutInlineIcons(item.companionNote)) end
             if item.companionURL then y = W:Note(content, y, item.companionURL) end
         end
         if openOptions or canEditCommand then
@@ -301,17 +296,17 @@ local function BuildFactoryDetail(panel, item, W)
                     local cur = QFXAM.GetSelectedItem()
                     local name = GetPrimaryName(cur)
                     if not (name and QFXAM.Presets and QFXAM.Presets.CanApply(name)) then return end
+                    local title = UI.WithoutInlineIcons(cur.title or name)
                     W:Confirm({
                         title = L.PRESET_RESTORE or "Restore Defaults",
-                        text = string.format(L.PRESET_RESTORE_CONFIRM or "Replace %s settings with the preset values?",
-                            localIconsOnly and UI.GetItemTitle(cur, true) or cur.title or name),
+                        text = string.format(L.PRESET_RESTORE_CONFIRM or "Replace %s settings with the preset values?", title),
                         acceptText = L.PRESET_RESTORE or "Restore Defaults",
                         cancelText = L.CANCEL or "Cancel",
                         danger = true,
                         onAccept = function()
                             local ok = QFXAM.Presets.Restore(name)
                             if ok then
-                                QFXAM.Print(string.format(L.PRESET_RESTORED or "%s defaults restored", cur.title or name))
+                                QFXAM.Print(string.format(L.PRESET_RESTORED or "%s defaults restored", title))
                                 if UI.toolboxSettingsKey then UI.RefreshToolboxSettings() end
                                 UI.RefreshDetail()
                             end
@@ -336,7 +331,7 @@ local function BuildFactoryDetail(panel, item, W)
             if openOptions or canEditCommand then
                 UI.BindOpenOptionsAttention(row, function()
                     return openOptions or QFXAM.GetAddonOptionsCommand(openName)
-                end, localIconsOnly)
+                end, manualOptionsOnly)
             end
             y = y - h
         end
@@ -393,11 +388,9 @@ local function BuildFactoryDetail(panel, item, W)
             and string.format("%s：%d    %s：%d", L.TOTAL or "Total", item.installed or 0, L.LOADED or "Loaded", item.loadedCount or 0)
             or ((sourceInfo and sourceInfo.version) or item.version or "-")
         local authorText = (item.type == "single") and "-" or ((sourceInfo and sourceInfo.author) or item.author or "-")
-        if localIconsOnly then
-            fileText = UI.WithoutInlineIcons(fileText)
-            versionText = UI.WithoutInlineIcons(versionText)
-            authorText = UI.WithoutInlineIcons(authorText)
-        end
+        fileText = UI.WithoutInlineIcons(fileText)
+        versionText = UI.WithoutInlineIcons(versionText)
+        authorText = UI.WithoutInlineIcons(authorText)
 
         if item.missing then
             row, h = W:StatusRow(content, y, { label = L.INSTALLATION_STATUS,
@@ -495,7 +488,7 @@ function UI.CopyDetailName()
     elseif not text or text == "" then
         text = GetPrimaryName(item) or item.name
     end
-    if UI.IsUnadaptedCard(item) then text = UI.WithoutInlineIcons(text) end
+    text = UI.WithoutInlineIcons(text)
     if not text or text == "" then return end
     local ok, mode = UI.CopyText(text)
     if ok and mode == "clipboard" and panel.copyButton and panel.copyButton._icon then

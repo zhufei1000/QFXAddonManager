@@ -24,22 +24,24 @@ local function scan()
     AM.NotifyRegistrationChanged(); AM.ScanAddOns()
     return AM.Cache.addons.AuctionSniperPlus
 end
-for _, texture in ipairs({ coin, "interface/icons/inv_misc_coin_02.blp", 133785, "133785",
-    [[Interface\Icons\INV_Misc_QuestionMark]], "interface/icons/inv_misc_questionmark.blp", 134400, "134400" }) do
-    metadata = { IconTexture = texture }
-    local info = scan()
-    assert(info.icon == safeIcon, "Forever must not forward the crash-linked coin resource to the texture reader")
-    assert(not info.adapted, "Icon fallback must not create an adaptation")
-    assert(AM.Cache.display[1].source.icon == safeIcon, "Unadapted cards must receive the safe icon")
-    assert(info.enabled and info.loaded, "Artwork must not change addon state")
+for _, isForever in ipairs({ true, false }) do
+    forever = isForever
+    for _, texture in ipairs({ coin, "interface/icons/inv_misc_coin_02.blp", 133785, "133785",
+        [[Interface\Icons\INV_Misc_QuestionMark]], "interface/icons/inv_misc_questionmark.blp", 134400, "134400" }) do
+        metadata = { IconTexture = texture, IconAtlas = "NativeCoinAtlas" }
+        local info = scan()
+        assert(not info.icon and not info.iconAtlas, "Crash-linked resources must be omitted from card data")
+        assert(not info.adapted, "Icon fallback must not create an adaptation")
+        assert(not AM.Cache.display[1].source.icon, "Unadapted card data must not receive native artwork")
+        assert(info.enabled and info.loaded, "Artwork must not change addon state")
+    end
 end
-metadata = { IconTexture = coin, IconAtlas = "NativeCoinAtlas" }
-assert(scan().iconAtlas == "NativeCoinAtlas", "Native atlas keeps priority")
-metadata = { IconTexture = "OtherNativeIcon" }
-assert(scan().icon == "OtherNativeIcon", "Unrelated native icons stay intact")
-forever = false
-metadata = { IconTexture = coin }
-assert(scan().icon == coin, "Other clients retain the native coin icon")
+AM.RegisterAddon("AuctionSniperPlus", { adapted = true, getIcon = function() return 133785, "NativeCoinAtlas" end })
+metadata = { IconTexture = [[Interface\Icons\OtherNativeIcon]] }
+local adapted = scan()
+assert(adapted.adapted and not adapted.icon and not adapted.iconAtlas, "Adapted card data must also omit native sources")
+metadata.IconTexture = [[Interface\AddOns\AuctionSniperPlus\Media\Logo]]
+assert(scan().icon == metadata.IconTexture, "A local TOC file must still render")
 local file = assert(io.open("QFXAddonManager/Media/addon-question-mark.blp", "rb"))
 assert(file:read(4) == "BLP2"); file:close()
-print("PASS: " .. GetLocale() .. " Forever coin-resource fallback, path/ID aliases, unadapted cards, atlas and other-client isolation")
+print("PASS: " .. GetLocale() .. " crash-linked path/ID aliases and atlas isolation for adapted and unadapted cards")

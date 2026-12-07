@@ -11,22 +11,8 @@ function UI.IsUnadaptedCard(item)
     return item ~= nil and (item.adapted == false or item.type == "singleBundle")
 end
 
--- Only loose addon artwork is allowed for unadapted cards. A resource ID,
--- Interface/Icons path or atlas could ask the client to read a native asset.
-function UI.GetLocalAddonIcon(icon)
-    if type(icon) ~= "string" then return nil end
-    local normalized = icon:gsub("\\", "/")
-    local relative = normalized:lower():match("^interface/addons/([^/]+/.+)$")
-    if not relative or relative:find('[%c:|<>"?*]') or relative:find("//", 1, true)
-        or relative:sub(-1) == "/" then return nil end
-    for component in relative:gmatch("[^/]+") do
-        if component:find("[%. ]$") then return nil end
-    end
-    return (normalized:gsub("/", "\\"))
-end
-
 -- Titles and notes can ask the font renderer to load images too. Keep the
--- text and color codes, but drop inline textures and atlases for these cards.
+-- text and color codes while dropping inline textures and atlases.
 function UI.WithoutInlineIcons(text)
     if type(text) ~= "string" or not text:find("|", 1, true) then return text end
     local function strip(pipes, tag)
@@ -39,14 +25,13 @@ function UI.WithoutInlineIcons(text)
 end
 
 -- Built-in tool titles are already localized by their own dictionary.
-function UI.GetItemTitle(item, localIconsOnly)
+function UI.GetItemTitle(item)
     if not item then return "" end
     if item.type == "toolboxFeature" then return item.title or item.name or "" end
     local title
     if QFXAM.GetLocale() == "enUS" then title = item.titleEN else title = item.titleZH end
-    title = title or item.title or item.name or ""
-    if localIconsOnly or UI.IsUnadaptedCard(item) then title = UI.WithoutInlineIcons(title) end
-    return title ~= "" and title or item.name or ""
+    title = UI.WithoutInlineIcons(title or item.title or item.name or "")
+    return title ~= "" and title or UI.WithoutInlineIcons(item.name) or ""
 end
 
 function UI.GetWidgets()

@@ -240,9 +240,7 @@ function A.ApplyCatalogEntry(row)
         if row.options then patch.openOptions, patch.nativeOptions = BuildOptions(row.options), true end
         if row.iconFrom then
             patch.getIcon = function()
-                local texture = AM.API.GetAddOnMetadata(row.iconFrom, "IconTexture")
-                local atlas = AM.API.GetAddOnMetadata(row.iconFrom, "IconAtlas")
-                return texture ~= "" and texture or nil, atlas ~= "" and atlas or nil
+                return AM.API.GetAddOnMetadata(row.iconFrom, "IconTexture")
             end
         end
         if row.aceToggle then patch.featureToggle = ConfigureAceToggle(row.aceToggle) end

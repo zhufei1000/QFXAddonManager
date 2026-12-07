@@ -1,6 +1,6 @@
 local _, AM = ...
 
--- Verified project artwork; original TOC/native icons take priority.
+-- Verified project artwork; local TOC and adapter files take priority.
 -- Sources: docs/CF_PROJECT_ICONS.md and docs/NETEASE_DD_ICON.md.
 local root = [[Interface\AddOns\QFXAddonManager\Media\ProjectIcons\]]
 local icons = {
@@ -26,7 +26,7 @@ for name, file in pairs(icons) do
     AM.ProjectIcons[name], AM.ProjectIcons[string.lower(name)] = texture, texture
 end
 -- This TOC points into an absent legacy UI bundle in the current installation.
--- Match the addon and exact old path; any replacement native TOC stays intact.
+-- Match the addon and exact old path.
 AM.TOCIconFallbacks = {
     ["163UI_Info"] = {
         [ [[Interface\AddOns\!!!163UI!!!\Media\Textures\UI2-logo]] ] = AM.ProjectIcons["163UI_Info"],

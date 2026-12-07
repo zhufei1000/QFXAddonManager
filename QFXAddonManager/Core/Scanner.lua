@@ -152,22 +152,13 @@ local function BuildAddOnMeta(name, title, notes, gen)
     local category = technical and "technical" or QFXAM.GuessCategory(name, title, notes, xCategory)
     local registration = Registry.Get(name)
     local icon = API.GetAddOnMetadata(name, "IconTexture")
-    local iconAtlas = API.GetAddOnMetadata(name, "IconAtlas")
-    if icon == "" then icon = nil end
-    if iconAtlas == "" then iconAtlas = nil end
     local fallback = QFXAM.TOCIconFallbacks and QFXAM.TOCIconFallbacks[name]
-    if fallback and icon and not iconAtlas then icon = fallback[icon] or icon end
+    if fallback and icon then icon = fallback[icon] or icon end
+    icon = QFXAM.GetLocalAddonIcon(icon)
     local iconCoords
-    if not icon and not iconAtlas then icon, iconAtlas, iconCoords = Registry.GetIcon(name) end
-    -- Forever 70938 crash reports stop in the async reader for FileDataID
-    -- 133785 (coin) and 134400 (question mark). Avoid both for cards.
-    if icon and not iconAtlas and QFXAM.IsForever and QFXAM.IsForever() then
-        local path = type(icon) == "string" and Lower(icon):gsub("\\", "/"):gsub("%.blp$", "")
-        if tonumber(icon) == 133785 or tonumber(icon) == 134400
-            or path == "interface/icons/inv_misc_coin_02" or path == "interface/icons/inv_misc_questionmark" then
-            icon = [[Interface\AddOns\QFXAddonManager\Media\addon-question-mark.blp]]
-            iconCoords = nil
-        end
+    if not icon then
+        local texture, _, coords = Registry.GetIcon(name)
+        icon, iconCoords = texture, coords
     end
     local titleZH, titleEN = ResolveDisplayTitles(name, title)
     local displayTitle = title or Registry.GetTitle(name) or name
@@ -183,7 +174,6 @@ local function BuildAddOnMeta(name, title, notes, gen)
         author = author or "",
         version = version or "",
         icon = icon,
-        iconAtlas = iconAtlas,
         iconCoords = iconCoords,
         xCategory = xCategory,
         xWebsite = xWebsite,
@@ -250,7 +240,6 @@ function QFXAM.ScanAddOns(newDisplaySession)
             info.author = meta.author
             info.version = meta.version
             info.icon = meta.icon
-            info.iconAtlas = meta.iconAtlas
             info.iconCoords = meta.iconCoords
             info.xCategory = meta.xCategory
             info.xWebsite = meta.xWebsite
@@ -689,9 +678,10 @@ function QFXAM.BuildDisplayList()
                 item.loaded = primaryLoaded
                 item.primary = module.primary or (primaryInfo and primaryInfo.name)
                 if item.missing then
-                    item.icon, item.iconAtlas, item.iconCoords = Registry.GetIcon(item.primary)
+                    local texture, _, coords = Registry.GetIcon(item.primary)
+                    item.icon, item.iconCoords = texture, coords
                 else
-                    item.icon, item.iconAtlas, item.iconCoords = nil, nil, nil
+                    item.icon, item.iconCoords = nil, nil
                 end
                 item.children = QFXAM.Cache.addonFamilies[item.primary] or children
                 item.moduleData = module

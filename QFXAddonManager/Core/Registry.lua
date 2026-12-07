@@ -71,15 +71,33 @@ function Registry.GetDescription(name)
     return description
 end
 
--- TOC icons are resolved by Scanner first. Native adapters then take priority
--- over bundled, verified project artwork; missing artwork uses the UI fallback.
+-- Card artwork must resolve to a loose addon file. Native paths, file IDs
+-- and atlases can trigger the client's asynchronous asset reader.
+function QFXAM.GetLocalAddonIcon(icon)
+    if type(icon) ~= "string" then return nil end
+    local normalized = icon:gsub("\\", "/")
+    local relative = normalized:lower():match("^interface/addons/([^/]+/.+)$")
+    if not relative or relative:find('[%c:|<>"?*]') or relative:find("//", 1, true)
+        or relative:sub(-1) == "/" then return nil end
+    for component in relative:gmatch("[^/]+") do
+        if component:find("[%. ]$") then return nil end
+    end
+    return (normalized:gsub("/", "\\"))
+end
+
+-- Scanner tries the TOC first. Prefer adapter artwork to the bundled project
+-- artwork when both resolve to local files.
 function Registry.GetIcon(name)
     local reg = Registry.Get(name)
     if reg and type(reg.getIcon) == "function" then
-        local ok, texture, atlas, coords = pcall(reg.getIcon)
-        if ok and (texture or atlas) then return texture, atlas, coords end
+        local ok, texture, _, coords = pcall(reg.getIcon)
+        local icon = ok and QFXAM.GetLocalAddonIcon(texture)
+        if icon then return icon, nil, coords end
     end
-    if reg and (reg.icon or reg.iconAtlas) then return reg.icon, reg.iconAtlas, reg.iconCoords end
+    if reg then
+        local icon = QFXAM.GetLocalAddonIcon(reg.icon)
+        if icon then return icon, nil, reg.iconCoords end
+    end
     local icons = QFXAM.ProjectIcons
     return icons and name and (icons[name] or icons[string.lower(name)]) or nil
 end
