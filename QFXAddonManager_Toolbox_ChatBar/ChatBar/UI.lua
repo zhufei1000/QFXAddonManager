@@ -152,7 +152,7 @@ local function ShouldShowButton(db, unread)
 end
 
 local function ShouldHeartbeat(db, unread)
-    return M.enabled and UI.floatButton and UI.floatButton:IsVisible()
+    return UI.floatButton and UI.floatButton:IsVisible()
         and ShouldShowButton(db, unread) and unread > 0 and not M.IsDungeonOrRaidInstance()
 end
 
@@ -174,14 +174,20 @@ local function UpdateHeartbeat(db, unread)
     end
     if UI.heartbeatTicker or (UI.heartbeatFrame and UI.heartbeatFrame:GetScript("OnUpdate")) then return end
     local function Pulse()
-        local pulseDB, count = DB(), M.GetUnreadCount()
+        local pulseDB = M.GetActiveConfig()
+        if not pulseDB then
+            StopHeartbeat()
+            UI.floatButton:Hide()
+            return
+        end
+        local count = M.GetUnreadCount()
         if not ShouldHeartbeat(pulseDB, count) then
             StopHeartbeat()
             pulseVisible = true
         else
             pulseVisible = not pulseVisible
         end
-        if pulseDB then ApplyFloatPulse(pulseDB, count) end
+        ApplyFloatPulse(pulseDB, count)
     end
     if C_Timer and type(C_Timer.NewTicker) == "function" then
         UI.heartbeatTicker = C_Timer.NewTicker(1, Pulse)
@@ -199,8 +205,8 @@ local function UpdateHeartbeat(db, unread)
 end
 
 function UI.UpdateFloatButton()
-    local button, db = UI.floatButton, DB()
-    if not button or not db or not M.enabled then
+    local button, db = UI.floatButton, M.GetActiveConfig()
+    if not button or not db then
         if button then button:Hide() end
         StopHeartbeat()
         return
@@ -581,6 +587,7 @@ end
 local function CreateFloatButton()
     if UI.floatButton then return end
     local button = CreateFrame("Button", "QFXToolBoxWhisperFloatButton", UIParent)
+    button:Hide()
     UI.floatButton = button
     button:SetFrameStrata("MEDIUM")
     button:SetClampedToScreen(true)
@@ -624,11 +631,14 @@ local function CreateFloatButton()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     button:SetScript("OnHide", StopHeartbeat)
-    button:SetScript("OnShow", function()
-        local db, unread = DB(), M.GetUnreadCount()
+    button:SetScript("OnShow", function(self)
+        local db = M.GetActiveConfig()
+        if not db then self:Hide(); return end
+        local unread = M.GetUnreadCount()
+        if not ShouldShowButton(db, unread) then self:Hide(); return end
         pulseVisible = true
         UpdateHeartbeat(db, unread)
-        if db then ApplyFloatPulse(db, unread) end
+        ApplyFloatPulse(db, unread)
     end)
 end
 
@@ -777,7 +787,8 @@ local function CreateListFrame()
     UI.emptyText:SetPoint("CENTER", scroll, "CENTER"); UI.emptyText:SetText(L("EMPTY"))
     UI.summaryText = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     UI.summaryText:SetPoint("BOTTOMLEFT", 18, 14)
-    frame:SetScript("OnShow", function()
+    frame:SetScript("OnShow", function(self)
+        if not M.GetActiveConfig() then self:Hide(); return end
         autoCloseElapsed = 0
         PositionWindowNearButton()
         UI.RefreshWindow(true)
@@ -814,8 +825,8 @@ function UI.IsWindowShown()
 end
 
 function UI.OpenWindow()
-    local db = DB()
-    if not M.enabled then return false end
+    local db = M.GetActiveConfig()
+    if not db then return false end
     if not db.allowInCombatOpen and type(InCombatLockdown) == "function" and InCombatLockdown() then
         if ns.Print then ns.Print(L("COMBAT_BLOCKED")) end
         return false

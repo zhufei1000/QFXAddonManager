@@ -219,7 +219,7 @@ local function loadWhisperHistory(forever)
     body()
     local history = assert(QFXAddonManagerToolboxNS.WhisperHistory)
     history.enabled = true
-    history.EnsureConfig({ soundEnabled = false })
+    history.EnsureConfig({ enabled = true, soundEnabled = false })
     return history
 end
 
@@ -284,17 +284,17 @@ PlaySoundFile = function(path) soundFile = path; return true end
 PlaySound = function(kit) soundKit = kit; return true end
 SOUNDKIT = { TELL_MESSAGE = 3081 }
 
-local oldSound = { soundName = "__QFX_DEFAULT_WHISPER__" }
+local oldSound = { enabled = true, soundName = "__QFX_DEFAULT_WHISPER__" }
 whisper.EnsureConfig(oldSound)
 assert(oldSound.soundName == "QFX iPhone" and whisper.PlayWhisperAlert())
 assert(soundFile == "Interface\\AddOns\\QFX_SharedMedia\\Media\\Sounds\\iphone.ogg" and not soundKit)
 
-whisper.EnsureConfig({ soundName = "QFX Alarm", soundEnabled = false })
+whisper.EnsureConfig({ enabled = true, soundName = "QFX Alarm", soundEnabled = false })
 soundFile = nil
 assert(not whisper.PlayWhisperAlert() and not soundFile)
 assert(whisper.PlayWhisperAlert(true) and soundFile == sounds["QFX Alarm"])
 
-whisper.EnsureConfig({ soundName = whisper.BLIZZARD_SOUND_KEY })
+whisper.EnsureConfig({ enabled = true, soundName = whisper.BLIZZARD_SOUND_KEY })
 soundFile = nil
 assert(whisper.PlayWhisperAlert() and soundKit == SOUNDKIT.TELL_MESSAGE and not soundFile)
 

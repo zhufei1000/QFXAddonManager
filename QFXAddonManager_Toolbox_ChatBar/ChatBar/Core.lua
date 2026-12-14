@@ -197,8 +197,17 @@ local function TryPlayDefaultWhisperSound()
     return played and willPlay ~= false
 end
 
+local function ActiveConfig()
+    if not M.enabled or M.conflict then return nil end
+    -- The card uses the current settings and class eligibility, even if a
+    -- previous configuration table is still cached for the history window.
+    local db = ns.GetModuleDB and ns.GetModuleDB(M.KEY) or M.GetConfig()
+    if db and db.enabled == true then return db end
+end
+M.GetActiveConfig = ActiveConfig
+
 function M.PlayWhisperAlert(force)
-    local db = M.GetConfig()
+    local db = ActiveConfig()
     if not db or (not force and db.soundEnabled == false) then return false end
     local soundName = SafeString(db.soundName) or M.DEFAULT_SOUND_KEY
     if TryPlaySharedMediaSound(soundName) then return true end
@@ -553,8 +562,10 @@ function M.MarkBNetTargetRead(targetName, presenceID)
 end
 
 function M.AddReceivedWhisper(name, class, text, isBN, replyName, bnID, bnTag, bnAccountName)
+    local db = ActiveConfig()
+    if not db then return false end
     text = SafeString(text)
-    if not M.enabled or not text then return false end
+    if not text then return false end
     name = SafeString(name) or L("UNKNOWN")
     class = SafeString(class)
 
@@ -588,8 +599,7 @@ function M.AddReceivedWhisper(name, class, text, isBN, replyName, bnID, bnTag, b
         data.sourceClass = class
         data.sourceMessageID = message.id
     end
-    local db = M.GetConfig()
-    M.TrimMessages(db and db.maxMessages or M.DEFAULT_MAX_MESSAGES)
+    M.TrimMessages(db.maxMessages)
     M.NotifyDataChanged(true)
     return true
 end
@@ -606,10 +616,10 @@ local function TryGetBNDisplayInfo(sender, presenceID)
 end
 
 function M.HandleEvent(event, ...)
-    if not M.enabled or M.conflict then return end
+    local db = ActiveConfig()
+    if not db then return end
     if event == "PLAYER_REGEN_DISABLED" then
-        local db = M.GetConfig()
-        if db and not db.allowInCombatOpen and M.UI and M.UI.CloseWindow then M.UI.CloseWindow() end
+        if not db.allowInCombatOpen and M.UI and M.UI.CloseWindow then M.UI.CloseWindow() end
         if M.UI and M.UI.RefreshIndicators then M.UI.RefreshIndicators() end
         return
     end

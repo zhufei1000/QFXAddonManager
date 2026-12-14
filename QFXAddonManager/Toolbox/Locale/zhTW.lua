@@ -620,6 +620,7 @@ ns.RegisterLocale("zhTW", {
         ["Out-of-range color"] = "超距顏色",
 
         -- Whisper History
+        ["Whisper History"] = "密語記錄",
         ["WHISPER_HISTORY_TITLE"] = "密語記錄",
         ["WHISPER_HISTORY_DESC"] = "記錄收到的普通密語和戰網密語，支援未讀追蹤與直接回覆。",
         ["WHISPER_HISTORY_WINDOW_TITLE"] = "收到的密語",

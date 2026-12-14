@@ -621,6 +621,7 @@ ns.RegisterLocale("zhCN", {
         ["Out-of-range color"] = "超距颜色",
 
         -- Whisper History
+        ["Whisper History"] = "密语记录",
         ["WHISPER_HISTORY_TITLE"] = "密语记录",
         ["WHISPER_HISTORY_DESC"] = "记录收到的普通密语和战网密语，支持未读追踪与直接回复。",
         ["WHISPER_HISTORY_WINDOW_TITLE"] = "收到的密语",

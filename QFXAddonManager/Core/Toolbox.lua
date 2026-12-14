@@ -241,7 +241,15 @@ function T.StoreModeEnablement(targets)
     local ns = T.GetNamespace()
     if not ns or not ns.db then return end
     for key, enabled in pairs(targets) do
-        if T.IsModeKey(key) then (ns.GetModuleSettings or ns.GetModuleDB)(key).enabled = enabled end
+        if T.IsModeKey(key) then
+            local info = ns.modules[key]
+            local db = (ns.GetModuleSettings or ns.GetModuleDB)(key)
+            db.enabled = enabled
+            -- Stop active notifications even if the pending mode reload is interrupted.
+            if not enabled and info.__enabled and info.stopOnModeDisable then
+                ns.ApplyModule(key)
+            end
+        end
     end
 end
 

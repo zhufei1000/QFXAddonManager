@@ -116,14 +116,9 @@ function mod:Refresh()
 end
 
 function mod:OnInitialize(db)
+    -- Opening settings can initialize the shared ChatBar bundle while disabled.
+    -- Only OnEnable should check for a conflict and register the live commands.
     M.InitializeData(db, true)
-    if M.IsStandaloneEnabled() then
-        M.conflict = true
-        M.ReportConflict()
-        return
-    end
-    M.conflict = false
-    RegisterSlashCommands()
 end
 
 function mod:OnEnable(db)
@@ -149,6 +144,7 @@ end
 
 function mod:OnDisable()
     M.enabled = false
+    M.conflict = false
     ns.UnregisterModuleEvents(M, M.EVENTS)
     if M.UI then M.UI.Shutdown() end
 end
@@ -195,8 +191,9 @@ local function SoundOptions(db, ui)
 end
 
 ns.RegisterModule(KEY, {
-    titleKey = "WHISPER_HISTORY_TITLE",
+    titleKey = "Whisper History",
     descKey = "WHISPER_HISTORY_DESC",
+    stopOnModeDisable = true,
     OnInitialize = function(_, db) mod:OnInitialize(db) end,
     OnEnable = function(_, db) mod:OnEnable(db) end,
     OnDisable = function() mod:OnDisable() end,

@@ -110,7 +110,7 @@ local EXTERNAL_MODULES = {
     {
         key = "whisper_history",
         bundle = "ChatBar",
-        titleKey = "WHISPER_HISTORY_TITLE",
+        titleKey = "Whisper History",
         descKey = "WHISPER_HISTORY_DESC",
     },
     {
