@@ -238,7 +238,7 @@ local function BuildAllClassSpecInputs(section, db, ui)
         for _, spec in ipairs(classData.specs) do
             local specID = spec.id
             local name, icon = ResolveSpecInfo(spec)
-            local suffix = (specID == currentSpecID) and (" (" .. ui.L("Current Spec Value") .. ")") or ""
+            local suffix = (specID == currentSpecID) and (" (" .. ui.L("Current Spec") .. ")") or ""
             local label = icon and string.format("|T%d:14:14:0:0|t %s%s", icon, name, suffix) or (name .. suffix)
             items[#items + 1] = {
                 label = label,

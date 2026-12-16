@@ -1,5 +1,5 @@
 local _, AM = ...
-local M = { current = { name = "", id = nil, parents = {} } }
+local M = { loading = true, current = { name = "", id = nil, parents = {} } }
 AM.ModeMaps = M
 local order = { "mythic", "raid", "pvp", "global" }
 local valid = { mythic = true, raid = true, pvp = true, global = true }
@@ -184,6 +184,7 @@ function M:FindReminder()
 end
 
 function M:ShowReminder()
+    if self.loading then return end
     local mode, key, row = self:FindReminder()
     if not mode or self.shownVisit == self.visit then return end
     local visit = self.visit
@@ -192,37 +193,57 @@ function M:ShowReminder()
     if not W and AM.EnsureConfigLoaded and AM.EnsureConfigLoaded() then
         W = AM.GetWidgets and AM.GetWidgets()
     end
-    if not W or (InCombatLockdown and InCombatLockdown()) then return end
+    if self.loading or not W or (InCombatLockdown and InCombatLockdown()) then return end
     -- Config loading can deliver events; check the destination again.
     local currentMode, currentKey = self:FindReminder()
     if currentMode ~= mode or currentKey ~= key or self.visit ~= visit or self.shownVisit == visit then return end
     local title = mode == "mythic" and AM.L.MODE_MYTHIC or mode == "raid" and AM.L.MODE_RAID or mode == "pvp" and AM.L.MODE_PVP or AM.L.MODE_GLOBAL
     local mapName = row.name ~= "" and row.name or self.current.name
     self.shownVisit = visit
-    self.popup = W:Confirm({
+    -- C_UI.Reload only accepts a call that is still inside the click's hardware
+    -- event. The shared confirm helper hides the whole dialog before running its
+    -- onAccept. Apply and reload from the actual button click before hiding.
+    local function Accept()
+        if self.loading then return end
+        local nextMode, nextKey = self:FindReminder()
+        if nextMode ~= mode or nextKey ~= key or self.visit ~= visit then return end
+        if InCombatLockdown and InCombatLockdown() then
+            self.shownVisit = nil; self:CheckReminder(); return
+        end
+        local ok, applied = pcall(AM.ApplyAddonMode, mode)
+        if not ok then
+            AM.Print(tostring(applied))
+            return
+        end
+        if not applied then return end
+        AM.reloadRequired = nil
+        -- Keep the protected call on the original click stack.
+        ReloadUI()
+    end
+    local popup = W:Confirm({
         reuse = self.popup,
         title = AM.L.MODE_MAP_NOTICE_TITLE,
         text = string.format(AM.L.MODE_MAP_NOTICE_TEXT, mapName, title),
         acceptText = AM.L.MODE_MAP_APPLY, cancelText = AM.L.MODE_MAP_LATER,
-        onAccept = function()
-            local nextMode, nextKey = self:FindReminder()
-            if nextMode ~= mode or nextKey ~= key or self.visit ~= visit then return end
-            if InCombatLockdown and InCombatLockdown() then
-                self.shownVisit = nil; self:CheckReminder(); return
-            end
-            local ok, applied = pcall(AM.ApplyAddonMode, mode)
-            if ok and applied then
-                AM.reloadRequired = nil
-                -- Confirmation is the hardware event; never defer this reload.
-                ReloadUI()
-            elseif not ok then AM.Print(tostring(applied)) end
-        end,
+        onAccept = Accept, -- used only by factories without an exposed accept button
     })
+    self.popup = popup
+    local accept = popup and popup._accept
+    if accept and accept.SetScript then
+        local fired = false
+        accept:SetScript("OnClick", function()
+            if fired or not popup:IsShown() then return end
+            fired = true
+            Accept()
+            popup:Hide()
+        end)
+    end
     self.popupKey, self.popupVisit = key, visit
     return self.popup
 end
 
 function M:CheckReminder()
+    if self.loading then return end
     local mode, key = self:FindReminder()
     local visit = key
     if self.current.instanceID then
@@ -242,6 +263,7 @@ function M:CheckReminder()
 end
 
 function AM.RefreshCurrentModeMap()
+    if M.loading then return end
     local inInstance = IsInInstance and IsInInstance()
     inInstance = Plain(inInstance) and inInstance == true
     local instanceID = inInstance and GetInstanceInfo and ID(select(8, GetInstanceInfo())) or nil
@@ -266,11 +288,24 @@ end
 
 local events = CreateFrame("Frame")
 M.eventFrame = events
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
+for _, event in ipairs({
+    "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "PLAYER_ENTERING_WORLD",
+    "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+    "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event)
-    if not AM.db then return end
+    if event == "LOADING_SCREEN_ENABLED" then
+        M.loading = true
+        if M.popup and M.popup:IsShown() then
+            M.shownVisit = nil
+            M.popup:Hide()
+        end
+        return
+    end
+    if event == "LOADING_SCREEN_DISABLED" then M.loading = false end
+    if not AM.db or M.loading then return end
     if event == "PLAYER_REGEN_DISABLED" then
         if M.popup and M.popup:IsShown() then
             M.popup:Hide(); M.shownVisit = nil; M:CheckReminder()

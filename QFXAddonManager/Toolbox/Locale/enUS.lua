@@ -49,6 +49,16 @@ ns.RegisterLocale("enUS", {
         ["CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default."] = "CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default.",
 
         ["Keep Thousand Separators"] = "Keep thousand separators",
+        ["Motion"] = "Number Motion",
+        ["Damage Motion"] = "Damage Spread",
+        ["Smart Apply"] = "Skip Unchanged Values",
+        ["Nameplates 60yd (Uncheck = 20yd)"] = "Nameplates 60 yd",
+        ["Simplified Nameplates (Check = Disable)"] = "Disable Simplified Nameplates",
+        ["Lua Error Popups (Check = Block)"] = "Block Lua Error Popups",
+        ["Spell Activation Effects (Check = Hide)"] = "Hide Spell Activation Effects",
+        ["Death Effect (Check = Off)"] = "Disable Death Effect",
+        ["Fullscreen Glow (Check = Off)"] = "Disable Fullscreen Glow",
+        ["Inline Mode"] = "Inline",
 
         ["Lock Stats Frame"] = "Lock stats frame",
         ["Name / Value Gap"] = "Name / Value Gap",
@@ -58,8 +68,12 @@ ns.RegisterLocale("enUS", {
         ["Alignment applies within each column. For a compact gap, use right-aligned names and left-aligned values."] = "Alignment applies within each column. For a compact gap, use right-aligned names and left-aligned values.",
 
 
-        ["This changes SpellQueueWindow, not your real network latency."] = "This changes the saved SpellQueueWindow value for the current specialization, not your real network latency.",
-        ["Current Spec Value"] = "Current",
+        ["This changes SpellQueueWindow, not your real network latency."] = "This changes the saved spell queue window for the current specialization, not your real network latency.",
+        ["Current Spec Value"] = "Current Spec Value",
+        ["Lag Tolerance"] = "Spell Queue Window",
+        ["Set Current Spec"] = "Save Client Value",
+        ["Reset Current Class"] = "Clear This Class",
+        ["Reset All Specializations"] = "Clear All Specs",
 
 
 

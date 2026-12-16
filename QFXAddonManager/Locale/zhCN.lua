@@ -287,10 +287,10 @@ L.SWITCH_LOOT = "快速拾取"
 L.SWITCH_ON = "开"
 L.SWITCH_OFF = "关"
 L.PARAMETER_SETTINGS = "参数设置"
-L.PARAMETER_SETTINGS_TIP = "打开 CVar 预设、伤害数字、延时容限与地图入口设置。"
+L.PARAMETER_SETTINGS_TIP = "打开推荐参数、战斗数字、延时容限与地图入口图标设置。"
 L.SWITCH_SETTINGS_TIP = "集中调整内置工具与已适配插件功能的开关。"
 
-L.TOOLBOX_TAB_DAMAGE_NUMBERS = "伤害数字"
+L.TOOLBOX_TAB_DAMAGE_NUMBERS = "战斗数字"
 L.TOOLBOX_TAB_LAG_TOLERANCE = "延时容限"
 
 L.CUSTOM_SEARCH_KEYWORDS = "自定义搜索词"
