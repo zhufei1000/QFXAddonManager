@@ -117,3 +117,49 @@ for _, child in ipairs({ panel.factoryList:GetChildren() }) do
 end
 assert(page:GetOffset() == 0 and firstVisible, "Filtering must clamp the scroll and render the first row")
 print("PASS: scoped loadability refresh, deferred scan, explicit toolbox settings and stable virtual scrolling")
+
+-- Cached mode pages share the right scroll pane with disposable addon rows.
+assert(loadfile("QFXAddonManager_Config/UI/Toolbox.lua"))(AM.name, AM)
+local detail = UI.detailPanel
+local function selectCategory(nav, key)
+    local hit = nav.buttons[key]._hit
+    hit:GetScript("OnMouseDown")(hit, "LeftButton")
+    assert(AM.State.category == key and not UI.selectedModeSettings)
+end
+local function checkMode(mode, saved)
+    UI.frame.modeButtons[mode]:Click()
+    local state = detail.modePages[mode]
+    assert(state == saved and state.frame:GetParent() == detail.factoryContent,
+        mode .. " must stay attached to the detail scroll content when reused")
+    assert(state.frame:IsVisible() and state.frame:GetWidth() == detail.factoryContent:GetWidth())
+    assert(state.addButton:GetEffectiveScale() == UI.frame:GetEffectiveScale()
+        and state.api:GetRow(1).fields._rightRegion._control:GetEffectiveScale() == UI.frame:GetEffectiveScale(),
+        "Map fields and actions must inherit the manager scale")
+    for key, other in pairs(detail.modePages) do
+        assert(other.frame:IsVisible() == (key == mode), "Only the selected mode may be visible")
+    end
+end
+for _, mode in ipairs({ "pvp", "mythic", "raid", "global" }) do
+    UI.SetMainScale(0.7)
+    UI.frame.modeButtons[mode]:Click()
+    local saved = detail.modePages[mode]
+    detail.factoryPage:ScrollTo(40)
+    local offset = detail.factoryPage:GetOffset()
+    selectCategory(UI.categoryPanel.unadaptedNav, "single")
+    assert(AM.Cache.display[1].adapted == false)
+    AM.SelectItem(AM.Cache.display[1]); UI.RefreshDetail()
+    checkMode(mode, saved)
+    assert(detail.factoryPage:GetOffset() == offset, "Restoring a mode preserves its scroll position")
+    UI.SetMainScale(1.5)
+    selectCategory(UI.categoryPanel.nav, "all")
+    checkMode(mode, saved)
+    AM.State.category = "toolbox"
+    UI.selectedModeSettings = nil
+    UI.Refresh()
+    assert(detail.toolboxCategoryHost:IsVisible() and not saved.frame:IsVisible())
+    checkMode(mode, saved)
+    UI.Hide()
+    assert(not saved.frame:IsVisible(), "Closing the manager must also hide the mode page")
+    UI.Show()
+end
+print("PASS: all four mode pages retain the scroll parent, scale and visibility across detail rebuilds")

@@ -37,23 +37,22 @@ local function GetItemNote(item, primaryInfo)
     return ""
 end
 
--- Rebuild when selection/metadata changes; ordinary refreshes reuse the page.
--- Destroyed entries are unparented as well as hidden: a frame kept under the
--- scroll content stays alive even when invisible, so merely hiding old detail
--- pages made every browsed addon accumulate another hidden control tree.
-local function ClearFactoryContent(content, keep)
-    if not content then return end
-    if content.GetChildren then
-        for _, child in ipairs({ content:GetChildren() }) do
-            if keep and keep[child] then
-                child:Hide()
-            else
-                child:Hide()
-                -- Tests and older clients can reject a nil parent; fall back to
-                -- UIParent so the visual result is still "not in this page".
-                if not pcall(child.SetParent, child, nil) and UIParent then
-                    pcall(child.SetParent, child, UIParent)
-                end
+-- Only detach disposable rows. Cached mode pages must keep the scroll parent
+-- for clipping, inherited scale and visibility even while another page is open.
+local function ClearFactoryContent(panel, categoryHost)
+    local content = panel.factoryContent
+    if not content or not content.GetChildren then return end
+    local keep = {}
+    if categoryHost then keep[categoryHost] = true end
+    if panel.childCards then keep[panel.childCards] = true end
+    for _, state in pairs(panel.modePages or {}) do
+        keep[state.frame] = true
+    end
+    for _, child in ipairs({ content:GetChildren() }) do
+        child:Hide()
+        if not keep[child] then
+            if not pcall(child.SetParent, child, nil) and UIParent then
+                pcall(child.SetParent, child, UIParent)
             end
         end
     end
@@ -164,6 +163,106 @@ function UI.AppendSearchKeywords(content, y, item, W)
     return y - inputH
 end
 
+-- Reuse a single guide and its artwork across command editors.
+local function CreateCommandHint(panel, region, height, W)
+    local T, S = W.Theme, W:Tokens()
+    local hint = CreateFrame("Frame", nil, region)
+    hint:Hide()
+    local function Text(parent, text, size, color, inset, y)
+        local label = W.Font(parent, size, color[1], color[2], color[3])
+        label:SetPoint("LEFT", parent, "LEFT", inset, y)
+        label:SetPoint("RIGHT", parent, "RIGHT", -T.labelGap, y)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        label:SetText(text)
+        return label
+    end
+    local inset = height + 2
+    hint.title = Text(hint, L.ADDON_OPTIONS_COMMAND_TITLE, T.sectionSize, S.warmAccentHi, inset, 11)
+    hint.caption = Text(hint, L.ADDON_OPTIONS_COMMAND_HINT, T.noteSize, S.text, inset, -10)
+    local field = CreateFrame("Frame", nil, hint)
+    field:EnableMouse(false)
+    W:Perimeter(field, { warm = S.warmAccentHi, warmEndRatio = 0.75 })
+    hint.example = Text(field, L.ADDON_OPTIONS_COMMAND_EXAMPLE, T.noteSize, S.sectionText, T.labelGap, 0)
+    hint.field = field
+
+    local quill = W.NoSnap(hint:CreateTexture(nil, "ARTWORK", nil, 1))
+    quill:SetTexture(UI.MEDIA_PATH .. "command-quill.blp", "CLAMP", "CLAMP", "TRILINEAR")
+    quill:SetSize(height, height)
+    quill:SetPoint("BOTTOMLEFT", hint, "BOTTOMLEFT", 5, -1)
+    if UI.Animations then UI.Animations:BindQuill(panel, hint, field, quill) end
+    hint:EnableMouse(true)
+    W.AttachTooltip(hint, L.ADDON_OPTIONS_COMMAND, L.ADDON_OPTIONS_COMMAND_TIP)
+    local function Tint(color) W:AnimateColor(hint.title, color, "text", hint) end
+    hint:HookScript("OnEnter", function() Tint(S.text) end)
+    hint:HookScript("OnLeave", function() Tint(S.warmAccentHi) end)
+    hint:SetScript("OnMouseDown", function(self, button)
+        if button == "LeftButton" and not W:InCombatLocked() then
+            GameTooltip:Hide()
+            self.box:SetFocus()
+        end
+    end)
+    function hint:Present(box, input)
+        self.box = box
+        self.endOffset = input:GetHeight() - select(5, input:GetPoint(1))
+        self:ClearAllPoints()
+        field:ClearAllPoints()
+        if self:GetParent() ~= box:GetParent() then self:SetParent(box:GetParent()) end
+        self:SetFrameLevel(box:GetFrameLevel() + 6)
+        self:SetPoint("TOPLEFT", self:GetParent(), "TOPLEFT", T.sidePad, 0)
+        self:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", 0, 0)
+        field:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+        field:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+        Tint(S.warmAccentHi)
+        self:Show()
+    end
+    return hint
+end
+
+local function BindCommandHint(panel, input, W)
+    local T, region = W.Theme, input._leftRegion
+    local box, label = region._control, region._label
+    -- Reserve the same space while editing so the cursor and buttons stay put.
+    local header = T.rowH + T.controlH + T.labelGap / 2
+    input:SetHeight(header + T.rowH)
+    label:SetHeight(header)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", region, "TOPLEFT", T.sidePad, -header)
+    box:SetPoint("TOPRIGHT", region, "TOPRIGHT", -T.rightPad, -header)
+    box:SetHeight(T.rowH - 6)
+    -- The factory's single-column row has one background wash. Let the
+    -- guide sit directly on the panel, restoring the wash for the editor.
+    local wash = input:GetRegions()
+    local function Hide()
+        local hint = panel.commandHint
+        if hint and hint.box == box then hint:Hide() end
+        label:Show()
+        if wash then wash:Show() end
+    end
+    local function Refresh()
+        if not box:IsVisible() or box:HasFocus() or box:GetText() ~= "" or W:InCombatLocked() then
+            Hide()
+            return
+        end
+        local hint = panel.commandHint
+        if hint and hint.box == box and hint:IsShown() then return end
+        if not hint then
+            hint = CreateCommandHint(panel, region, header, W)
+            panel.commandHint = hint
+        end
+        label:Hide()
+        if wash then wash:Hide() end
+        hint:Present(box, input)
+    end
+    box:HookScript("OnEditFocusGained", Hide)
+    box:HookScript("OnEditFocusLost", Refresh)
+    box:HookScript("OnHide", Hide)
+    box:HookScript("OnShow", Refresh)
+    W:RegisterRefresh(Refresh)
+    Refresh()
+    return input:GetHeight()
+end
+
 local function BuildFactoryDetail(panel, item, W)
     local content = panel.factoryContent
     if not content then return end
@@ -211,11 +310,7 @@ local function BuildFactoryDetail(panel, item, W)
     panel.childPowerTargets = #panel.detailChildren > 0 and QFXAM.GetChildAddonPowerTargets
         and QFXAM.GetChildAddonPowerTargets(primary) or {}
     panel.detailSnapshot = snapshot
-    -- The child-card holder is a reusable row list: keep it (hidden by the
-    -- clear) and let AppendChildCards re-anchor/render it. Everything else
-    -- from the previous page is unparented and can be collected.
-    local keep = panel.childCards and { [panel.childCards] = true } or nil
-    ClearFactoryContent(content, keep)
+    ClearFactoryContent(panel)
     -- The toolbox category host belongs to the previous (toolbox) page and is
     -- not in the keep set; drop the field so returning to Tools rebuilds it
     -- instead of reusing an unparented frame.
@@ -252,6 +347,7 @@ local function BuildFactoryDetail(panel, item, W)
             })
             commandBox = input._leftRegion._control
             if commandBox.SetMaxLetters then commandBox:SetMaxLetters(255) end
+            if not openOptions then inputHeight = BindCommandHint(panel, input, W) end
             y = y - inputHeight
         end
         if item.missing then

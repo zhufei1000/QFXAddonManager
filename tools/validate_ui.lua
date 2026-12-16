@@ -34,6 +34,7 @@ function methods:CreateFontString() return object("FontString", self) end
 function methods:CreateLine() return object("Line", self) end
 function methods:CreateAnimationGroup()
     self.animationGroup = object("AnimationGroup")
+    self.animationGroup.targetRegion = self
     return self.animationGroup
 end
 function methods:CreateAnimation(kind)
@@ -48,7 +49,10 @@ function methods:SetToAlpha(value) self.toAlpha = value end
 function methods:SetStartDelay(value) self.startDelay = value end
 function methods:SetEndDelay(value) self.endDelay = value end
 function methods:SetSmoothing(value) self.smoothing = value end
-function methods:Play() self.playing, self.paused = true, false end
+function methods:Play()
+    self.playing, self.paused = true, false
+    self.playCount = (self.playCount or 0) + 1
+end
 function methods:Stop() self.playing, self.paused = false, false end
 function methods:Pause() self.playing, self.paused = false, true end
 function methods:IsPlaying() return self.playing == true end
@@ -63,6 +67,7 @@ function methods:SetFlipBookRows(v) self.rows = v end
 function methods:SetFlipBookColumns(v) self.columns = v end
 function methods:SetFlipBookFrames(v) self.flipFrames = v end
 function methods:SetDuration(v) self.duration = v end
+function methods:SetOrder(v) self.order = v end
 function methods:SetAtlas(v)
     self.atlas, self.texture = v, nil
     if v:match("^classicon%-") then self.coords = { 0.125, 0.375, 0.5, 0.75 } end
@@ -143,7 +148,11 @@ function methods:SetEnabled(v) self.enabled = v end
 function methods:Enable() self.enabled = true; if self.scripts.OnEnable then self.scripts.OnEnable(self) end end
 function methods:Disable() self.enabled = false; if self.scripts.OnDisable then self.scripts.OnDisable(self) end end
 function methods:HasFocus() return self.focused end
-function methods:SetFocus() self.focused = true end
+function methods:SetFocus()
+    if self.focused then return end
+    self.focused = true
+    if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+end
 function methods:ClearFocus()
     local focused = self.focused; self.focused = false
     if focused and self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
@@ -209,7 +218,17 @@ load("Core/AddonClasses.lua")
 load("Core/Registry.lua")
 loadConfig("UI/AddonClasses.lua")
 loadConfig("UI/MinimapButtons.lua")
-loadConfig("UI/Controls.lua"); loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua")
+loadConfig("UI/Controls.lua"); loadConfig("UI/Animations.lua")
+loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua")
+local previousHook = hooksecurefunc
+function hooksecurefunc(owner, key, callback)
+    assert((owner == QFXWidgets and key == "SetMotionEnabled") or (owner == QFXGlow and key == "SetReducedMotion"))
+    local original = owner[key]
+    owner[key] = function(...)
+        original(...)
+        callback(...)
+    end
+end
 loadConfig("UI/CurseForgeSummaries.lua"); loadConfig("UI/CurseForgeRankedSummaries.lua"); loadConfig("UI/DetailPanel.lua")
 loadConfig("UI/ReloadPrompt.lua"); loadConfig("UI/AddonModes.lua"); loadConfig("UI/ModeMaps.lua"); loadConfig("UI/MainFrame.lua")
 AM.InitDB(); AM.db.ui.lastCategory = "all"; AM.State.category = "all"; AM.Widgets.ApplyBrand()
@@ -275,6 +294,7 @@ load("Core/Init.lua")
 AM.CreateMinimapButton = function() end
 AM.Initialize(); assert(registeredPanel, "Settings entry must register")
 AM.BuildDisplayList(); AM.UI.Show()
+hooksecurefunc = previousHook
 assert(AM.selected == nil, "Opening the manager must not auto-select the first card")
 local W, UI = QFXWidgets, AM.UI
 do
@@ -712,34 +732,38 @@ assert(AM.db.ui.openOptionsOnCardClick == false and not clickToggle._state and n
 pairRow._rightSlot.region:Click()
 assert(AM.selected == data[2] and not AM.openedOptions, "With auto-open off, the click only selects the card")
 local openButton = assert(buttonByText(UI.detailPanel, AM.L.OPEN_OPTIONS))
-local optionsGlowKey = "QFXAddonManager.openOptions"
-assert(QFXGlow:IsActive(openButton, optionsGlowKey), "Manual options mode must highlight the open button")
-W:SetMotionEnabled(true)
-W:Refresh(UI.detailPanel.factoryContent)
-local optionsGlow = QFXGlow._runtime.hosts[openButton][optionsGlowKey]
-assert(QFXGlow:GetRenderedStyle(openButton, optionsGlowKey) == "pixel" and #optionsGlow.textures == 8
-    and optionsGlow.options.padding == 0, "Open options uses eight light segments along the button edge")
-local segment = optionsGlow.textures[1]
-local _, _, _, startX, startY = segment:GetPoint(1)
-QFXGlow._Tick(0.15)
-local _, _, _, nextX, nextY = segment:GetPoint(1)
-assert(nextX ~= startX or nextY ~= startY, "The segments must move along the edge")
-W:SetMotionEnabled(false)
-W:Refresh(UI.detailPanel.factoryContent)
-local phase = optionsGlow.phase
-QFXGlow._Tick(0.15)
-assert(optionsGlow.phase == phase and QFXGlow:IsActive(openButton, optionsGlowKey),
-    "Reduced motion keeps a static open options hint")
+local animations = UI.Animations
+local optionsEffect = assert(animations:GetButtonEffect(openButton))
+do
+    local effect = optionsEffect
+    assert(effect.texture.texture:find("motion-settings.blp", 1, true) and not effect.group.playing)
+    assert(not effect.frame.mouseEnabled and not QFXGlow:IsActive(openButton, "QFXAddonManager.openOptions"))
+    W:SetMotionEnabled(true)
+    W:Refresh(UI.detailPanel.factoryContent)
+    assert(effect.group.playing and effect.flip.duration == 2.56 and effect.flip.flipFrames == 64)
+    local plays = effect.group.playCount
+    W:Refresh(UI.detailPanel.factoryContent)
+    assert(effect.group.playCount == plays, "Ordinary refresh must preserve the animation phase")
+    W:SetMotionEnabled(false)
+    assert(not effect.group.playing and effect.texture.coords[2] == 1/8 and effect.texture.coords[4] == 1/8,
+        "Reduced motion must show only the static cell")
+    QFXGlow:SetReducedMotion(true)
+    W:SetMotionEnabled(true)
+    assert(not effect.group.playing)
+    QFXGlow:SetReducedMotion(false)
+    assert(effect.group.playing, "Re-enabling motion resumes visible effects")
+    W:SetMotionEnabled(false)
+end
 combat = true; W:Refresh(); assert(not W.lastRefreshError, W.lastRefreshError)
-assert(not QFXGlow:IsActive(openButton, optionsGlowKey), "Combat pauses the open options hint")
+assert(not animations:GetButtonEffect(openButton), "Combat pauses the open options hint")
 openButton:Click(); assert(not AM.openedOptions and openButton.alpha == 0.35, "Open settings must be blocked in combat")
 combat = false; W:Refresh(); assert(not W.lastRefreshError, W.lastRefreshError)
-assert(QFXGlow:IsActive(openButton, optionsGlowKey), "Leaving combat restores the hint")
+assert(animations:GetButtonEffect(openButton) == optionsEffect, "Leaving combat reuses the settings effect")
 openButton:Click(); assert(AM.openedOptions == "Addon2" and openButton.alpha == 1 and not AM.loadedNow, "Only Open Options must remain available")
 AM.openedOptions = nil
 clickToggle:Click()
 assert(AM.db.ui.openOptionsOnCardClick and clickToggle._state and not AM.openedOptions)
-assert(not QFXGlow:IsActive(openButton, optionsGlowKey), "Auto-open mode must clear the hint")
+assert(not animations:GetButtonEffect(openButton), "Auto-open mode must clear the hint")
 
 -- A center panel dismisses registered special frames before it appears.
 local function DismissSpecialFrames()
@@ -789,6 +813,7 @@ SettingsPanel:Hide()
 SettingsPanel = nil
 AM.openedOptions = nil
 UI.OpenSelectedNativeOptions = launchSelection
+W:SetMotionEnabled(true)
 data[3].adapted = false
 AM.SelectItem(data[3]); UI.RefreshDetail()
 local commandRow
@@ -798,25 +823,141 @@ for _, row in ipairs({UI.detailPanel.factoryContent:GetChildren()}) do
 end
 local commandInput = assert(commandRow)._leftRegion._control
 local customButton = assert(buttonByText(UI.detailPanel, AM.L.OPEN_OPTIONS))
+local hint = assert(UI.detailPanel.commandHint)
+assert(hint:IsVisible() and hint.mouseEnabled and not hint.field.mouseEnabled and commandInput:GetText() == "")
+assert(not commandRow:GetRegions():IsShown(), "The empty guide must not add a rectangular row wash")
+for _, art in ipairs({hint:GetRegions()}) do
+    assert(art.layer ~= "BACKGROUND", "The quill must sit directly on the panel")
+end
+assert(hint.title:GetText() == AM.L.ADDON_OPTIONS_COMMAND_TITLE
+    and hint.caption:GetText() == AM.L.ADDON_OPTIONS_COMMAND_HINT
+    and hint.example:GetText() == AM.L.ADDON_OPTIONS_COMMAND_EXAMPLE)
+do
+    local width = W.ContentWidth(UI.detailPanel.factoryContent) - W.Theme.sidePad - W.Theme.rightPad
+    for _, text in ipairs({hint.title, hint.caption, hint.example}) do
+        local available = width - select(4, text:GetPoint(1)) + select(4, text:GetPoint(2))
+        assert(text:GetStringWidth() <= available, "Command hint exceeds available width: " .. text:GetText())
+    end
+end
+local function checkLoops(active)
+    assert(#hint.loops == 6 and not hint:GetScript("OnUpdate"))
+    assert(hint.loops[6].targetRegion:IsShown() == active)
+    for _, group in ipairs(hint.loops) do
+        assert(group:IsPlaying() == active and (group.looping == "BOUNCE" or group.looping == "REPEAT"))
+    end
+    return true
+end
+assert(checkLoops(true) and not commandInput:HasFocus() and not AM.openedOptions)
+local plays, count = hint.loops[1].playCount, #frames
+UI.RefreshDetail()
+assert(checkLoops(true) and hint.loops[1].playCount == plays and #frames == count,
+    "Refreshing an empty command must not rebuild or replay its prompt")
+do
+    local top, bottom = hint.loops[4].animations[1], hint.loops[5].animations[1]
+    local orbit = hint.loops[6]
+    local half = hint.loops[1].animations[1].duration
+    assert(orbit.targetRegion:GetParent() == hint.field and orbit.looping == "REPEAT",
+        "The gold core must stay outside the clipped tail container")
+    assert(top.offset[1] == -bottom.offset[1] and top.duration == bottom.duration
+        and top.startDelay == 0 and bottom.startDelay == half)
+    assert(math.abs(top.duration + top.endDelay - 2*half) < 0.001
+        and math.abs(bottom.duration + bottom.endDelay - half) < 0.001)
+    local function checkOrbit()
+        local w, h = hint.field:GetWidth() - 2, hint.field:GetHeight() - 2
+        local corners = {{w,0}, {w,-h}, {0,-h}, {0,0}}
+        local x, y, elapsed = 0, 0, 0
+        assert(top.offset[1] == w and bottom.offset[1] == -w and #orbit.animations == 4)
+        for i, edge in ipairs(orbit.animations) do
+            assert(edge.kind == "Translation" and edge.order == i and edge.duration > 0)
+            x, y = x + edge.offset[1], y + edge.offset[2]
+            elapsed = elapsed + edge.duration
+            assert(x == corners[i][1] and y == corners[i][2], "Each edge must meet the next corner")
+            local target = math.floor(i/2) * half + (i%2 == 1 and top.duration or 0)
+            assert(math.abs(elapsed - target) < 0.001, "The head and both tails must stay synchronized")
+        end
+    end
+    checkOrbit()
+    hint.field:SetSize(228, 26)
+    hint.field:GetScript("OnSizeChanged")(hint.field)
+    checkOrbit()
+    UI.frame:GetScript("OnDragStart")(UI.frame)
+    checkLoops(false)
+    UI.frame:GetScript("OnDragStop")(UI.frame)
+    checkLoops(true)
+    local page = UI.detailPanel.factoryPage
+    local scroll = page.viewport:GetScript("OnVerticalScroll")
+    local offset = page.GetOffset
+    page.GetOffset = function() return hint.endOffset end
+    scroll(page.viewport, page:GetOffset())
+    checkLoops(false)
+    page.GetOffset = offset
+    scroll(page.viewport, page:GetOffset())
+    checkLoops(true)
+    W:SetMotionEnabled(false)
+    checkLoops(false)
+    W:SetMotionEnabled(true)
+    checkLoops(true)
+    combat = true; W:Refresh()
+    assert(not hint:IsVisible() and checkLoops(false))
+    combat = false; W:Refresh()
+    assert(hint:IsVisible() and checkLoops(true))
+end
+assert(hint.field:GetAlpha() == 1 and not commandRow._leftRegion._label:IsShown())
+hint:GetScript("OnMouseDown")(hint, "LeftButton")
+assert(commandInput:HasFocus() and not hint:IsVisible() and checkLoops(false)
+    and commandRow:GetRegions():IsShown() and commandRow._leftRegion._label:IsShown(),
+    "Clicking the guide focuses the real command input and restores its label")
+commandInput:SetText("/draft")
+UI.RefreshDetail()
+assert(not hint:IsVisible() and commandInput:GetText() == "/draft")
+commandInput:GetScript("OnEscapePressed")(commandInput)
+assert(hint:IsVisible() and not AM.GetAddonOptionsCommand("Addon3") and commandInput:GetText() == "")
+W:SetMotionEnabled(false)
+assert(checkLoops(false) and hint.field:GetAlpha() == 1, "Reduced motion must settle the prompt")
+combat = true; W:Refresh()
+assert(not hint:IsVisible())
+combat = false; W:Refresh()
+assert(hint:IsVisible() and checkLoops(false))
 assert(select(5, commandRow:GetPoint(1)) > select(5, customButton:GetParent():GetParent():GetPoint(1)))
 clickToggle:Click()
-assert(not QFXGlow:IsActive(customButton, optionsGlowKey), "An empty command must not advertise a settings launcher")
+assert(not animations:GetButtonEffect(customButton), "An empty command must not advertise a settings launcher")
 commandInput:SetFocus(); commandInput:SetText("  /testaddon config  ")
+commandInput:GetScript("OnEnterPressed")(commandInput)
+assert(not hint:IsVisible() and not AM.openedOptions and AM.GetAddonOptionsCommand("Addon3") == "/testaddon config",
+    "Enter must save without launching settings")
 customButton:Click()
-assert(AM.openedOptions == "Addon3" and AM.GetAddonOptionsCommand("Addon3") == "/testaddon config")
-assert(QFXGlow:IsActive(customButton, optionsGlowKey), "Saving a command makes the manual launcher glow")
+assert(AM.openedOptions == "Addon3", "The saved command must be available in one click")
+AM.openedOptions = nil
+commandInput:SetFocus(); commandInput:SetText("/testaddon options")
+customButton:Click()
+assert(AM.openedOptions == "Addon3" and AM.GetAddonOptionsCommand("Addon3") == "/testaddon options")
+assert(animations:GetButtonEffect(customButton) == optionsEffect, "The custom launcher reuses the same settings effect")
 AM.openedOptions = nil
 commandInput:SetFocus(); commandInput:SetText("invalid")
 customButton:Click()
-assert(not AM.openedOptions and AM.GetAddonOptionsCommand("Addon3") == "/testaddon config")
+assert(not AM.openedOptions and AM.GetAddonOptionsCommand("Addon3") == "/testaddon options" and not hint:IsVisible())
+W:SetMotionEnabled(true)
 commandInput:SetFocus(); commandInput:SetText("")
 customButton:Click()
 assert(not AM.openedOptions and not AM.GetAddonOptionsCommand("Addon3"))
-assert(not QFXGlow:IsActive(customButton, optionsGlowKey), "Clearing the command removes the hint")
+assert(hint:IsVisible() and checkLoops(true), "Clearing must bring the prompt back")
+assert(not animations:GetButtonEffect(customButton), "Clearing the command removes the button glow")
+data[4].adapted = false
+AM.SelectItem(data[4]); UI.RefreshDetail()
+assert(UI.detailPanel.commandHint == hint and hint:IsVisible() and hint.box ~= commandInput
+    and hint:GetParent() == hint.box:GetParent(), "Switching cards reuses the guide on the new row")
+for _, scale in ipairs({ 0.7, 1.5, 1 }) do
+    UI.SetMainScale(scale)
+    assert(hint.field:GetEffectiveScale() == hint.box:GetEffectiveScale() and hint.field:GetAlpha() == 1)
+end
+data[4].adapted = nil
 clickToggle:Click()
 data[3].adapted = nil
 AM.SelectItem(data[2])
 data[2].loaded = true; UI.RefreshDetail()
+assert(not hint:IsVisible() and checkLoops(false), "Switching cards must stop an active prompt")
+W:SetMotionEnabled(false)
+print("PASS: " .. GetLocale() .. " empty settings command prompt, focus, save, cancel, clear, combat and reduced motion")
 assert(not detailToggle() and cb._state, "Loading preserves middle-only enablement")
 combat = true; W:Refresh(); cb:Click()
 assert(not detailToggle() and not cb._state and data[2].loaded and not featureState and featureWrites == 0)
@@ -831,8 +972,11 @@ local reloadButton, bubble = UI.frame.reloadButton, UI.reloadPrompt
 reloadButton:Click()
 assert(not AM.reloaded and bubble:IsVisible(), "Single-click only shows the anchored double-click hint")
 assert(({bubble:GetPoint(1)})[2] == reloadButton, "Reload callout must point at the reload button")
+assert(W.SPEECH_BUBBLE_REVISION == 2 and not bubble.mouseEnabled and not bubble:GetScript("OnUpdate"))
+assert(bubble.spin.targetRegion.texture:find("reload-orbit.blp", 1, true))
 reloadButton:DoubleClick()
 assert(AM.reloaded and UI.reloadInProgress, "Double-click reloads synchronously while the hardware event is active")
+assert(bubble.title:GetText() == AM.L.RELOADING_BUBBLE and not bubble.action:IsShown())
 reloadButton:DoubleClick()
 flushDeferred()
 assert(AM.reloaded, "Double-click must execute reload")
@@ -841,6 +985,7 @@ combat = true
 reloadButton:DoubleClick()
 flushDeferred()
 assert(not AM.reloaded and not UI.reloadInProgress, "Combat blocks reload")
+assert(bubble.title:GetText() == AM.L.COMBAT_LOCKED_TIP and not bubble.action:IsShown())
 combat = false
 UI.Hide()
 reloadButton:DoubleClick(); flushDeferred()
@@ -851,22 +996,22 @@ assert(not AM.reloaded and not UI.reloadInProgress, "A closing manager cannot st
 UI.frame._qfxClosing = nil
 UI.Show()
 assert(not UI.frame.reloadButton:GetScript("OnUpdate"), "Reload reminder must not poll")
-local reloadKey = "QFXAddonManager.reload"
-assert(QFXGlow:IsActive(UI.frame.reloadButton, reloadKey), "Pending reload must request a shared glow")
-assert(QFXGlow:GetRenderedStyle(UI.frame.reloadButton, reloadKey) == "proc")
-local reloadState = QFXGlow._runtime.hosts[UI.frame.reloadButton][reloadKey]
-local reloadTexture = reloadState.textures[1]
-assert(reloadTexture.atlas == "UI-HUD-ActionBar-Proc-Loop-Flipbook")
-assert(reloadTexture.tint[2] == W.Skin.warmAccentHi[2] and reloadState.options.padding == 2)
-assert(not reloadState.group.playing, "Reduced motion must keep the proc glow static")
+local reloadState = assert(animations:GetButtonEffect(reloadButton))
+assert(reloadState.texture.texture:find("motion-reload.blp", 1, true) and not reloadState.frame.mouseEnabled)
+assert(not QFXGlow:IsActive(reloadButton, "QFXAddonManager.reload"), "Do not stack the stock proc glow")
+assert(not reloadState.group.playing, "Reduced motion must keep the reload effect static")
+assert(not bubble.spin.playing and not bubble.pulse.playing, "Reduced motion also freezes callout art")
 assert(QFXGlow:GetStatus().ticking == 0, "Reduced motion must keep reload attention static")
 AM.reloadRequired = false; UI.UpdateReloadPrompt()
-assert(not QFXGlow:IsActive(UI.frame.reloadButton, reloadKey), "Clearing pending reload must stop its glow")
+assert(not animations:GetButtonEffect(reloadButton), "Clearing pending reload must stop its glow")
 assert(not bubble:IsShown(), "Clearing pending changes hides the callout")
 reloadButton:Click(); assert(bubble:IsVisible())
+assert(bubble.title:GetText() .. "\n" .. bubble.action:GetText() == AM.L.RELOAD_DOUBLE_CLICK)
 flushDeferred(); assert(not bubble:IsVisible(), "An idle single-click hint expires")
 AM.reloadRequired = true; UI.UpdateReloadPrompt()
 assert(bubble:IsVisible(), "Pending changes show a persistent callout")
+assert(bubble.action:IsShown() and bubble.title:GetText() .. "\n" .. bubble.action:GetText() == AM.L.RELOAD_PENDING_BUBBLE)
+assert(bubble:GetWidth() >= math.max(bubble.title:GetStringWidth(), bubble.action:GetStringWidth()) + 9 * W.Theme.pad)
 UI.Hide(); UI.Show(); assert(UI.frame:IsShown())
 assert(W._refreshScope == nil)
 local ordinary = W:DualRow(UIParent, 0, { type = "toggle", text = "Feature", getValue = function() return true end, setValue = function() end })
@@ -936,11 +1081,23 @@ local beforeMotionFrames = #frames
 AM.openedOptions = "sentinel"
 UI.Show()
 assert(AM.openedOptions == "sentinel", "Reopening must not reopen the selected addon's settings")
-assert(QFXGlow:GetStatus().ticking == 0, "Proc glow must not start a Lua animation driver")
-local glowRuntime = QFXGlow._runtime
-assert(reloadState.group.playing, "Pending reload must play its action-bar animation")
-assert(reloadState.flip.rows == 6 and reloadState.flip.columns == 5 and reloadState.flip.flipFrames == 30)
-assert(reloadState.flip.duration == 1)
+assert(QFXGlow:GetStatus().ticking == 0, "Button effects must not start a Lua animation driver")
+assert(reloadState.group.playing and reloadState.group.looping == "REPEAT")
+assert(reloadState.flip.rows == 8 and reloadState.flip.columns == 8 and reloadState.flip.flipFrames == 64)
+assert(reloadState.flip.duration == 1.92 and reloadState.texture.coords[2] == 1)
+do
+    local plays = reloadState.group.playCount
+    local spins = bubble.spin.playCount
+    assert(bubble.spin.playing and bubble.pulse.playing)
+    assert(bubble.spin.animation.duration == reloadState.flip.duration * 4)
+    assert(bubble.pulse.animation.duration == reloadState.flip.duration / 2)
+    assert(bubble._qfxEntrance and bubble:GetAlpha() == 0.45, "Reload hint should rise and fade in")
+    UI.UpdateReloadPrompt()
+    assert(bubble.spin.playCount == spins, "Refreshing the visible callout must not restart the dial")
+    assert(animations:GetButtonEffect(reloadButton) == reloadState and reloadState.group.playCount == plays,
+        "Refreshing the reload prompt must not restart its loop")
+end
+assert(not reloadState.frame:GetScript("OnUpdate"), "Native button effects never need a Lua driver")
 local brand = UI.frame.banner
 assert(W.MOTION_REVISION == 3 and not brand.logo and not brand.sheen and brand.nameplateSheen and brand.watermarkSheen,
     "The title and right watermark share one job without a hidden personal icon or highlight")
@@ -1034,23 +1191,72 @@ assert(UI.frame:IsShown() and not UI.frame._qfxClosing and math.abs(UI.frame:Get
 finish()
 UI.frame:GetScript("OnDragStart")(UI.frame)
 assert(W:GetMotionActivity() == 0 and UI.frame:GetAlpha() == 1, "Dragging must stop motion and restore window geometry")
+assert(not reloadState.group.playing, "Dragging pauses the reload loop")
+assert(not bubble.spin.playing and not bubble.pulse.playing)
 assert(not firstEffect.group.playing, "Dragging must stop the native translation and alpha group")
 assert(brand.nameplateSheen:GetAlpha() == 0 and brand.watermarkSheen:GetAlpha() == 0)
 local draggedPoint = { UI.frame:GetPoint(1) }
 assert(draggedPoint[4] == baselinePoint[4] and draggedPoint[5] == baselinePoint[5])
 UI.frame:GetScript("OnDragStop")(UI.frame)
 assert(W:GetMotionActivity() == 0, "Finishing a drag restores native branding without Lua work")
+assert(reloadState.group.playing, "Finishing a drag resumes the reload loop")
+assert(bubble.spin.playing and bubble.pulse.playing)
 UI.Hide(); finish()
+assert(not bubble.spin.playing and not bubble.pulse.playing)
 assert(not UI.frame:IsShown() and W:GetMotionActivity() == 0 and not W.MotionDriver:GetScript("OnUpdate"), "Closed UI must have no animation callbacks")
 assert(QFXGlow:GetStatus().ticking == 0 and not reloadState.group.playing, "Closed UI must pause its reload glow")
 UI.Show(); finish()
 UIParent:Hide()
 assert(W:GetMotionActivity() == 0 and not W.MotionDriver:GetScript("OnUpdate"), "Hiding an ancestor must immediately stop all effects")
 assert(not firstEffect.group.playing, "Hiding an ancestor also stops native header animation")
-assert(not reloadState.group.playing, "Hiding an ancestor must stop the proc animation")
+assert(not reloadState.group.playing, "Hiding an ancestor must stop the reload animation")
 UIParent:Show(); finish()
 assert(W:GetMotionActivity() == 0, "Restoring visibility resumes native branding without Lua work")
 assert(reloadState.group.playing, "Restoring visibility must resume the reload glow")
+do
+    assert(not animations.preview, "Ordinary manager use must not allocate a preview")
+    local wasPending, plays, timers = AM.reloadRequired, reloadState.group.playCount, #deferred
+    animations:TogglePreview()
+    local preview = assert(animations.preview)
+    local effects = {}
+    for name, seconds in pairs({prism=2.56, eclipse=1.92, amethyst=3.84, tide=2.56}) do
+        local sample = assert(preview.samples[name])
+        local fx = assert(animations:GetButtonEffect(sample))
+        assert(fx.flip.duration == seconds and fx.flip.flipFrames == 64 and fx.group.looping == "REPEAT")
+        assert(fx.texture.texture:find("motion-" .. name .. ".blp", 1, true))
+        assert(not fx.frame:GetScript("OnUpdate") and not sample:GetScript("OnUpdate"))
+        effects[name] = fx
+    end
+    local function Check(playing)
+        for name, fx in pairs(effects) do
+            assert(animations:GetButtonEffect(preview.samples[name]) == fx and fx.group.playing == playing)
+            if not playing then assert(fx.texture.coords[2] == 1/8 and fx.texture.coords[4] == 1/8) end
+        end
+    end
+    Check(true)
+    local count = #frames
+    for i = 1, 50 do
+        animations:TogglePreview()
+        Check(false)
+        animations:TogglePreview()
+        Check(true)
+    end
+    assert(not preview:GetScript("OnUpdate") and #frames == count and #deferred == timers)
+    assert(AM.reloadRequired == wasPending and reloadState.group.playCount == plays)
+    assert(W:GetMotionActivity() == 0 and not W.MotionDriver:GetScript("OnUpdate"))
+    UI.frame:GetScript("OnDragStart")(UI.frame); Check(false)
+    UI.frame:GetScript("OnDragStop")(UI.frame); Check(true)
+    QFXGlow:SetReducedMotion(true); Check(false)
+    QFXGlow:SetReducedMotion(false); Check(true)
+    W:SetMotionEnabled(false); Check(false)
+    W:SetMotionEnabled(true); Check(true)
+    preview.close:Click(); Check(false)
+    animations:TogglePreview(); Check(true)
+    UI.frame.body:Hide(); Check(false)
+    UI.frame.body:Show(); Check(false)
+    assert(not preview:IsShown())
+    print("PASS: " .. GetLocale() .. " four native presets, 50 preview cycles, reuse, drag, hide and reduced motion")
+end
 UI.Hide(); tick(0.04); W:SetMotionEnabled(false)
 assert(not UI.frame:IsShown() and W:GetMotionActivity() == 0, "Disabling motion during close must complete the requested dismissal")
 W:SetMotionEnabled(true); UI.Show(); finish(); UI.Hide(); tick(0.04); UIParent:Hide()
@@ -1059,7 +1265,7 @@ UIParent:Show(); W:SetMotionEnabled(false)
 UI.Show()
 assert(UI.frame:GetAlpha() == 1 and W:GetMotionActivity() == 0 and not brand.sheen
     and brand.nameplateSheen:GetAlpha() == 0 and brand.watermarkSheen:GetAlpha() == 0, "Reduced motion must show the original static artwork")
-assert(QFXGlow:IsActive(UI.frame.reloadButton, reloadKey) and QFXGlow:GetStatus().ticking == 0)
+assert(animations:GetButtonEffect(reloadButton) and QFXGlow:GetStatus().ticking == 0)
 assert(not reloadState.group.playing, "Reduced motion must preserve static reload attention")
 local sameBanner = W.Banner
 loadConfig("Libs/QFXWidgets.lua")

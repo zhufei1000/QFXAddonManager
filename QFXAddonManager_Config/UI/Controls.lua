@@ -81,14 +81,18 @@ function UI.CreateButton(parent, text, width, height)
     return button
 end
 
--- The factory owns the button; QFXGlow owns its attention effect.
+-- Prefer the manager's own effects. Keep QFXGlow as a fallback for clients
+-- that have not yet refreshed the Config file list after an update.
 local OPEN_OPTIONS_GLOW_KEY = "QFXAddonManager.openOptions"
 
 function UI.SetButtonAttention(button, active, key)
     if not button then return end
+    button.qfxAttentionActive = active and true or false
+    if UI.Animations then
+        return UI.Animations:SetButton(button, key == OPEN_OPTIONS_GLOW_KEY and "settings" or "reload", active)
+    end
     local W = UI.GetWidgets()
     local G = QFXAM.API.GetGlow and QFXAM.API.GetGlow() or rawget(_G, "QFXGlow")
-    button.qfxAttentionActive = active and true or false
     if not G then return end
     key = key or "QFXAddonManager.reload"
     if active then

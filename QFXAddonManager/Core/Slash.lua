@@ -5,7 +5,14 @@ SLASH_QFXADDONMANAGER2 = "/qfxaddons"
 SLASH_QFXADDONMANAGER3 = "/qfx插件"
 SlashCmdList.QFXADDONMANAGER = function(msg)
     msg = string.lower(msg or "")
-    if msg == "refresh" then
+    if msg:match("^%s*fx%s*$") then
+        local ui = QFXAM.UI
+        if not (ui and ui.frame and ui.frame:IsShown() and not ui.frame._qfxClosing and not ui.mainCollapsed) then
+            if not QFXAM.OpenUI() then return end
+            ui = QFXAM.UI
+        end
+        if ui.frame and ui.Animations and ui.Animations.TogglePreview then ui.Animations:TogglePreview() end
+    elseif msg == "refresh" then
         QFXAM.ScanAddOns()
         if QFXAM.UI and QFXAM.UI.Refresh then QFXAM.UI.Refresh(true) end
         QFXAM.Print("refreshed")

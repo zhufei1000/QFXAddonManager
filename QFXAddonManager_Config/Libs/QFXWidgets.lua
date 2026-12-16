@@ -64,6 +64,7 @@ CFG TYPES (DualRow left/right slot)
       -- optional cfg.getCornerText() / cornerColor draws a bottom-right status label
   W:SpeechBubble(anchor, { width = 236 })
       -- factory callout above a button; SetText(text), Show(), Hide()
+      -- optional build(bubble) provides the artwork, sizing and SetText method
   W:StatusTicker(parent, { items = function, width, height, speed, stateTexts })
       -- compact measured statuses; native right-to-left loop, hover pause
   { type = "slider", text, min, max, step, getValue, setValue, tooltip,
@@ -1182,16 +1183,22 @@ end
 
 -- Additive callout capability also works when an embedded singleton loaded first.
 local function InstallSpeechBubble(W)
-    if W.SpeechBubble then return end
+    if W.SpeechBubble and (tonumber(W.SPEECH_BUBBLE_REVISION) or 0) >= 2 then return end
     function W:SpeechBubble(anchor, opts)
         opts = opts or {}
         local T, S = self.Theme, self:Tokens()
         local bubble = CreateFrame("Frame", nil, anchor)
         bubble:SetSize(opts.width or 236, 1)
-        bubble:SetPoint("BOTTOM", anchor, "TOP", 0, 10)
+        bubble:SetPoint("BOTTOM", anchor, "TOP", 0, opts.gap or 10)
         bubble:SetFrameStrata("TOOLTIP")
         bubble:SetClampedToScreen(true)
         bubble:EnableMouse(false)
+        anchor:HookScript("OnHide", function() bubble:Hide() end)
+        bubble:Hide()
+        if opts.build then
+            opts.build(bubble)
+            return bubble
+        end
         self:SkinFrame(bubble, { border = S.warmAccent })
         local tailBorder = self.Surface(bubble, "BACKGROUND", 0, S.warmAccent)
         tailBorder:SetSize(10, 10)
@@ -1208,10 +1215,9 @@ local function InstallSpeechBubble(W)
             note:SetHeight(height)
             self:SetHeight(height + T.pad * 2)
         end
-        anchor:HookScript("OnHide", function() bubble:Hide() end)
-        bubble:Hide()
         return bubble
     end
+    W.SPEECH_BUBBLE_REVISION = 2
 end
 
 -- Native translation keeps the ticker on the factory motion policy without

@@ -402,7 +402,7 @@ function UI.CreateMainFrame()
     search:SetSize(174, 24)
     f.search = search
 
-    -- Pending reloads use QFXGlow's action-bar proc glow on the factory button.
+    if UI.Animations then UI.Animations:BindWindow(f) end
     UI.CreateReloadPrompt(f)
 
     local headerLine = UI.CreateGlowLine(body)

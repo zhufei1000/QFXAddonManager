@@ -67,6 +67,7 @@ function UI.CreateModeSelection(panel)
     if selector.controls.class then
         selector.classToggle = selector.controls.class
         selector.classHint = W:SpeechBubble(selector.classToggle)
+        if UI.Animations then UI.Animations:BindBubble(selector.classHint) end
         selector.classHint:SetText(L.CLASS_EDIT_TIP)
     end
     W:EndPage()
@@ -113,6 +114,7 @@ function UI.CreateModeButtons(parent, list)
         end)
         button:HookScript("OnLeave", function() GameTooltip:Hide() end)
         button.modeBubble = UI.GetWidgets():SpeechBubble(button)
+        if UI.Animations then UI.Animations:BindBubble(button.modeBubble) end
         parent.modeButtons[key] = button
         last = holder
     end

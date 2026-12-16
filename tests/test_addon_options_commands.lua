@@ -79,6 +79,21 @@ assert(AM.SetAddonOptionsCommand("CustomRoot", ""))
 assert(not AM.GetAddonOptionsCommand("CustomRoot") and not AM.OpenRegisteredOptions("CustomRoot"))
 assert(AM.SetAddonOptionsCommand("CustomRoot", "/testaddon"))
 assert(loadfile("QFXAddonManager/Core/Slash.lua"))("QFXAddonManager", AM)
+do
+    local ui, opens, toggles = AM.UI, 0, 0
+    local before = scans
+    AM.UI = nil
+    AM.OpenUI = function()
+        opens = opens + 1
+        AM.UI = ui
+        ui.Animations = { TogglePreview = function() toggles = toggles + 1 end }
+        return true
+    end
+    SlashCmdList.QFXADDONMANAGER("fx")
+    SlashCmdList.QFXADDONMANAGER("  FX ")
+    assert(opens == 1 and toggles == 2 and scans == before, "Preview opens the manager once, then toggles in place")
+    AM.OpenUI, ui.Animations = nil, nil
+end
 local reloads = 0
 AM.API.OpenReloadDialog = function() reloads = reloads + 1 end
 SLASH_OTHERRELOAD1 = "/RL"

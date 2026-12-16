@@ -414,15 +414,8 @@ function UI.RefreshToolboxDetail()
     if panel.toolboxDescription ~= snapshot or panel.detailSnapshot then
         panel.toolboxDescription, panel.detailSnapshot = snapshot, nil
         local content = panel.factoryContent
-        -- The category navigation host and child-card row list are reused across
-        -- refreshes; every other child belongs to the old module page and must
-        -- be unparented so its frames can be collected instead of accumulating
-        -- hidden.
-        local keep = {}
-        if panel.toolboxCategoryHost then keep[panel.toolboxCategoryHost] = true end
-        if panel.childCards then keep[panel.childCards] = true end
         if UI.ClearFactoryContent then
-            UI.ClearFactoryContent(content, keep)
+            UI.ClearFactoryContent(panel, panel.toolboxCategoryHost)
         else
             for _, child in ipairs({ content:GetChildren() }) do child:Hide() end
         end

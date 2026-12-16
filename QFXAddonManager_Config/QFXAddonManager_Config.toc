@@ -20,6 +20,7 @@ Config\Navigation.lua
 Config\ManagerHost.lua
 Config\General.lua
 UI\Controls.lua
+UI\Animations.lua
 UI\SearchBox.lua
 UI\CategoryList.lua
 UI\AddonList.lua
