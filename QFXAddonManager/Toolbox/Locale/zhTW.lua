@@ -516,6 +516,8 @@ ns.RegisterLocale("zhTW", {
         ["Group tank"] = "隊伍坦克",
         ["Hunter pet"] = "獵人寵物",
         ["No valid target"] = "沒有可用目標",
+        ["Unit info restricted"] = "目標資訊受限",
+        ["Mouseover only"] = "僅滑鼠指向",
         ["Spell"] = "技能",
         ["Current Target"] = "目前目標",
         ["Macro"] = "巨集",

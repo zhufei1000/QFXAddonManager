@@ -59,11 +59,13 @@ local BASE_EVENTS = {
     "GROUP_ROSTER_UPDATE",
     "PLAYER_FOCUS_CHANGED",
     "PLAYER_ROLES_ASSIGNED",
+    "SPELLS_CHANGED",
     "PLAYER_REGEN_ENABLED",
 }
 local HEALER_EVENTS = { "PLAYER_SPECIALIZATION_CHANGED" }
 local lastTargetUnit
 local lastTargetReason
+local lastSpellName
 local attributesApplied = false
 local rosterTimer
 local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
@@ -96,20 +98,15 @@ local function ReadGroupRole(unit)
 end
 
 local function GetSpellName(spellID)
-    if ns.Compat and ns.Compat.GetSpellName then
-        return ns.Compat.GetSpellName(spellID, tostring(spellID or "?"))
+    -- 12.x protects CastSpellByID: a numeric "spell" attribute makes the secure
+    -- template call it, and "/click" of an addon button from a macro is then
+    -- reported as ADDON_ACTION_FORBIDDEN. Only the localized name keeps the
+    -- secure click legal, so never fall back to tostring(spellID) here;
+    -- SPELLS_CHANGED retries once spell data is available.
+    local name = SafeCall(ns.Compat.GetSpellName, spellID)
+    if not IsSecretValue(name) and type(name) == "string" and name ~= "" and not tonumber(name) then
+        return name
     end
-    if C_Spell and type(C_Spell.GetSpellName) == "function" then
-        local name = SafeCall(C_Spell.GetSpellName, spellID)
-        if type(name) == "string" and name ~= "" then return name end
-    end
-    if C_Spell and type(C_Spell.GetSpellInfo) == "function" then
-        local info = SafeCall(C_Spell.GetSpellInfo, spellID)
-        if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
-            return info.name
-        end
-    end
-    return tostring(spellID or "?")
 end
 
 local function GetMacroBody()
@@ -125,14 +122,17 @@ end
 
 local function EnsureButton()
     if not ACTION then return nil end
+    -- Reading an existing button is safe in combat; only creating one is not.
     if button then return button end
+    if InCombatLockdown() then return nil end
     button = CreateFrame("Button", ACTION.buttonName, UIParent, "SecureActionButtonTemplate")
     button:Hide()
     button:SetAttribute("checkselfcast", false)
     button:SetAttribute("checkfocuscast", false)
-    button:SetAttribute("pressAndHoldAction", "1")
-    button:SetAttribute("typerelease", "spell")
-    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    -- Bare /click sends LeftButton up, even when the action bar fires on key
+    -- down. Use the normal secure click, never a second hold-release action.
+    button:SetAttribute("useOnKeyDown", false)
+    button:RegisterForClicks("LeftButtonUp")
     return button
 end
 
@@ -223,10 +223,14 @@ local function FindTankTarget(db)
 end
 
 local function IsPlayerHealerSpec()
-    local specIndex = GetSpecialization and GetSpecialization()
-    if not specIndex then return false end
-    local role = GetSpecializationRole and GetSpecializationRole(specIndex)
-    if IsSecretValue(role) or type(role) ~= "string" then return nil end
+    if type(GetSpecialization) ~= "function" then return false end
+    local ok, specIndex = pcall(GetSpecialization)
+    if not ok then return nil end
+    if IsSecretValue(specIndex) then return nil end
+    if specIndex == nil then return false end
+    if type(GetSpecializationRole) ~= "function" then return nil end
+    local roleOk, role = pcall(GetSpecializationRole, specIndex)
+    if not roleOk or IsSecretValue(role) or type(role) ~= "string" then return nil end
     return role == "HEALER"
 end
 
@@ -284,8 +288,7 @@ local function FindTarget(db)
     return FindTankTarget(db)
 end
 
-local function BuildHealerSecureMacro(fallbackUnit, fallbackReason)
-    local spellName = GetSpellName(ACTION.spellID)
+local function BuildHealerSecureMacro(fallbackUnit, fallbackReason, spellName)
     if fallbackUnit and fallbackReason == "focus_healer" then
         return string.format("#showtooltip %d\n/cast [@focus,help,nodead] %s; [@mouseover,help,nodead] %s",
             ACTION.spellID, spellName, spellName)
@@ -298,13 +301,15 @@ local function BuildHealerSecureMacro(fallbackUnit, fallbackReason)
 end
 
 local function ClearButtonAttributes()
-    if not EnsureButton() then return end
-    button:SetAttribute("type", nil)
-    button:SetAttribute("spell", nil)
-    button:SetAttribute("unit", nil)
-    button:SetAttribute("macrotext", nil)
+    if button and attributesApplied then
+        button:SetAttribute("type", nil)
+        button:SetAttribute("spell", nil)
+        button:SetAttribute("unit", nil)
+        button:SetAttribute("macrotext", nil)
+    end
     lastTargetUnit = nil
     lastTargetReason = "disabled"
+    lastSpellName = nil
     attributesApplied = false
 end
 
@@ -322,32 +327,34 @@ local function ApplyButtonAttributes(db)
     end
 
     queuedButtonUpdate = false
-    EnsureButton()
-
     if not db.enabled then
         ClearButtonAttributes()
         return
     end
 
+    if not EnsureButton() then return end
+    local spellName = GetSpellName(ACTION.spellID)
+    if not spellName then
+        ClearButtonAttributes()
+        return
+    end
     local unit, reason = FindTarget(db)
-    if attributesApplied and lastTargetUnit == unit and lastTargetReason == reason then return end
+    if attributesApplied and lastTargetUnit == unit and lastTargetReason == reason and lastSpellName == spellName then return end
     lastTargetUnit = unit
     lastTargetReason = reason
+    lastSpellName = spellName
 
+    button:SetAttribute("type", nil)
     if ACTION.kind == "healer" then
         button:SetAttribute("spell", nil)
         button:SetAttribute("unit", nil)
-        button:SetAttribute("macrotext", BuildHealerSecureMacro(unit, reason))
+        button:SetAttribute("macrotext", BuildHealerSecureMacro(unit, reason, spellName))
         button:SetAttribute("type", "macro")
     else
         button:SetAttribute("macrotext", nil)
-        button:SetAttribute("spell", ACTION.spellID)
+        button:SetAttribute("spell", unit and spellName or nil)
         button:SetAttribute("unit", unit)
-        if unit then
-            button:SetAttribute("type", "spell")
-        else
-            button:SetAttribute("type", nil)
-        end
+        if unit then button:SetAttribute("type", "spell") end
     end
     attributesApplied = true
 end
@@ -375,6 +382,12 @@ local function OnEvent(event)
         if not rosterTimer then rosterTimer = C_Timer.NewTimer(0.1, RefreshRoster) end
         return
     end
+    -- The spellbook fires SPELLS_CHANGED on every form, talent and learn event.
+    -- Secure attributes only need a rewrite when the resolved name changes.
+    if event == "SPELLS_CHANGED" and ACTION and attributesApplied and lastSpellName
+        and GetSpellName(ACTION.spellID) == lastSpellName then
+        return
+    end
     ApplyButtonAttributes(db)
 end
 
@@ -398,12 +411,12 @@ end
 
 function mod:OnInitialize(db)
     EnsureDB(db)
-    EnsureButton()
 end
 
 function mod:OnEnable(db)
     EnsureDB(db)
     if not ACTION then return end
+    pendingDisable = false
     RegisterEvents()
     ApplyButtonAttributes(db)
 end
@@ -440,7 +453,7 @@ local function GetTargetStatusText(db, ui)
         return ui.L("This tool only works for Hunter, Rogue, Evoker, and Druid.")
     end
 
-    local spellName = GetSpellName(ACTION.spellID)
+    local spellName = GetSpellName(ACTION.spellID) or tostring(ACTION.spellID)
     local targetText
     if lastTargetReason == "focus" or lastTargetReason == "focus_healer" then
         targetText = ui.L("Focus target")
@@ -454,6 +467,11 @@ local function GetTargetStatusText(db, ui)
         targetText = ui.L("Self")
     elseif lastTargetReason == "focus_fallback" then
         targetText = ui.L("Fallback focus")
+    elseif lastTargetReason == "restricted" then
+        targetText = ui.L("Unit info restricted")
+    elseif lastTargetReason == "none" and ACTION.kind == "healer" then
+        -- The healer macro still casts on a friendly mouseover without a fallback.
+        targetText = ui.L("Mouseover only")
     else
         targetText = ui.L("No valid target")
     end

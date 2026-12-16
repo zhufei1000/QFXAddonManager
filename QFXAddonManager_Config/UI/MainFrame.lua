@@ -351,23 +351,30 @@ function UI.CreateMainFrame()
     body:SetAllPoints(f)
     f.body = body
     UI.SkinHost(body, { inner = false })
-    f:SetScript("OnDragStart", function(self)
-        W:StopMotion(self)
+    -- Both drag surfaces own their handlers. GetScript need not return hooks.
+    local function BeginDrag()
+        if UI.Animations then UI.Animations:SetDragging(true) end
+        W:StopMotion(f)
         UI.toolboxMainPoint = nil
-        self:StartMoving()
-    end)
-    f:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
+        f:StartMoving()
+    end
+    local function EndDrag(surface)
+        f:StopMovingOrSizing()
+        if UI.Animations then UI.Animations:SetDragging(false) end
+        -- WindowMotion restores the banner on the frame's own drag stop.
+        if surface == body and f.banner.PlaySheen then f.banner:PlaySheen() end
         if QFXAM.db and QFXAM.db.ui then
-            local point, _, relativePoint, x, y = self:GetPoint(1)
+            local point, _, relativePoint, x, y = f:GetPoint(1)
             QFXAM.db.ui.point = { point = point, relativePoint = relativePoint, x = x, y = y }
         end
         if UI.toolboxSettingsPanel and UI.toolboxSettingsPanel:IsShown() then UI.ArrangeToolboxSettings() end
-    end)
+    end
+    f:SetScript("OnDragStart", BeginDrag)
+    f:SetScript("OnDragStop", EndDrag)
     body:EnableMouse(true)
     body:RegisterForDrag("LeftButton")
-    body:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
-    body:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
+    body:SetScript("OnDragStart", BeginDrag)
+    body:SetScript("OnDragStop", EndDrag)
 
     f.banner = W:Banner(body, { height = 118, logo = false, logoX = 18, motion = false })
 

@@ -220,6 +220,47 @@ load("Core/Registry.lua")
 loadConfig("UI/AddonClasses.lua")
 loadConfig("UI/MinimapButtons.lua")
 loadConfig("UI/Controls.lua"); loadConfig("UI/Animations.lua")
+-- Simulate clients with missing or partial native FlipBook support. Each
+-- fresh module gets one attempt, even when both launchers refresh often.
+do
+    local ui, create = AM.UI, methods.CreateAnimationGroup
+    local original = ui.Animations
+    for _, failure in ipairs({"noGroup", "groupError", "noFlip", "flipError", "missingSetter", "lateError"}) do
+        loadConfig("UI/Animations.lua")
+        local calls = 0
+        function methods:CreateAnimationGroup()
+            calls = calls + 1
+            if failure == "noGroup" then return nil end
+            if failure == "groupError" then error("group unavailable") end
+            local group = create(self)
+            function group:CreateAnimation(kind)
+                assert(kind == "FlipBook")
+                if failure == "noFlip" then return nil end
+                if failure == "flipError" then error("unknown animation type") end
+                local flip = methods.CreateAnimation(self, kind)
+                if failure == "missingSetter" then flip.SetFlipBookFrameHeight = false end
+                if failure == "lateError" then flip.SetDuration = function() error("unsupported duration") end end
+                return flip
+            end
+            return group
+        end
+        local reload, options = object("Button"), object("Button")
+        ui.SetButtonAttention(reload, true)
+        local probe = assert(reload.children[1])
+        assert(not probe:IsShown() and not probe:GetScript("OnShow") and not probe:GetScript("OnSizeChanged"))
+        assert(not probe.regions[1]:GetTexture() and not ui.Animations:GetButtonEffect(reload))
+        local count = #frames
+        for i = 1, 10 do
+            ui.SetButtonAttention(reload, true)
+            ui.SetButtonAttention(options, true, "QFXAddonManager.openOptions")
+            ui.SetButtonAttention(reload, false)
+        end
+        assert(calls == 1 and #frames == count and not ui.Animations:GetButtonEffect(options), failure)
+        assert(options:IsShown() and options:IsEnabled(), "Missing FlipBook must not disable a button")
+    end
+    methods.CreateAnimationGroup, ui.Animations = create, original
+    print("PASS: missing and partial FlipBook APIs leave both buttons usable without repeated probes")
+end
 loadConfig("UI/SearchBox.lua"); loadConfig("UI/CategoryList.lua"); loadConfig("UI/AddonList.lua")
 local previousHook = hooksecurefunc
 function hooksecurefunc(owner, key, callback)
@@ -779,6 +820,13 @@ do
     assert(gold.texture.texture:find("motion-reload.blp", 1, true) and gold.group.playing)
     assert(optionsEffect.texture.texture:find("motion-eclipse.blp", 1, true) and optionsEffect.group.playing)
     assert(optionsEffect.frame:GetParent() == openButton and gold.frame:GetParent() == UI.frame.reloadButton)
+    local body = UI.frame.body
+    body:GetScript("OnDragStart")(body)
+    UI.UpdateReloadPrompt()
+    W:Refresh(UI.detailPanel.factoryContent)
+    assert(not gold.group.playing and not optionsEffect.group.playing, "Body dragging pauses both action buttons")
+    body:GetScript("OnDragStop")(body)
+    assert(gold.group.playing and optionsEffect.group.playing, "Both action buttons resume after body drag")
     gold.group:Stop()
     UI.UpdateReloadPrompt()
     assert(gold.group.playing and optionsEffect.group.playing)
@@ -1314,14 +1362,28 @@ do
     assert(W:GetMotionActivity() == 0 and not W.MotionDriver:GetScript("OnUpdate"))
     UI.frame:GetScript("OnDragStart")(UI.frame); Check(false)
     UI.frame:GetScript("OnDragStop")(UI.frame); Check(true)
+    -- Body dragging must work without reading the frame's hooked scripts.
+    local body, window = UI.frame.body, UI.frame
+    local before = reloadState.group.playCount
+    function window:GetScript(event)
+        assert(event ~= "OnDragStart" and event ~= "OnDragStop", "Body must not forward via GetScript")
+        return methods.GetScript(self, event)
+    end
+    body:GetScript("OnDragStart")(body); Check(false)
+    assert(not reloadState.group.playing and not bubble.spin.playing and not firstEffect.group.playing)
+    body:GetScript("OnDragStop")(body); Check(true)
+    assert(reloadState.group.playCount == before + 1 and bubble.spin.playing and firstEffect.group.playing)
+    window.GetScript = nil
     QFXGlow:SetReducedMotion(true); Check(false)
     QFXGlow:SetReducedMotion(false); Check(true)
     W:SetMotionEnabled(false); Check(false)
     W:SetMotionEnabled(true); Check(true)
     preview.close:Click(); Check(false)
     animations:TogglePreview(); Check(true)
+    body:GetScript("OnDragStart")(body); Check(false)
     UI.frame.body:Hide(); Check(false)
     UI.frame.body:Show(); Check(false)
+    assert(reloadState.group.playing, "A collapse during body drag must not leave animations suspended")
     assert(not preview:IsShown())
     print("PASS: " .. GetLocale() .. " six native presets, five shapes, resize, 50 preview cycles, reuse, drag, hide and reduced motion")
 end

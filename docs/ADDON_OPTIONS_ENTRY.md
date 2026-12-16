@@ -55,6 +55,16 @@
 
 每款光效有四张透明 BLP，各含 8 行 8 列共 64 帧。每个可见控件只绑定当前需要的一张贴图，用一个原生 FlipBook 播放。尺寸变化由光效层的 `OnSizeChanged` 处理，不增加逐帧 Lua 回调或计时器。首次打开预览时创建样例，后续复用。拖动或隐藏窗口时停止，关闭动态效果时保留静态首帧。共享 QFXGlow 仍可独立使用。没有新增存档字段。
 
+### 拖动与无限服兼容
+
+主窗和正文共用拖动处理函数，直接通知动画模块暂停和恢复。正文不再通过 `GetScript` 转发事件。拖动期间刷新按钮仍保留静态首帧，隐藏或折叠窗口时清除拖动状态。关闭动态效果时，松开鼠标不会重新播放。
+
+对比了无限服 [1.60.1.71139](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleAnimFlipBookAPIDocumentation.lua)、[1.60.1.71427](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleAnimFlipBookAPIDocumentation.lua) 和正式服 12.1.7.71263 的生成文档。按钮播放所用的 13 个方法定义一致，包括动画组创建、循环与播放控制、顺序、时长、帧行列数、总帧数和帧宽高。[无限服动作条模板](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_ActionBar/Shared/ActionButtonComponentTemplate.xml#L81) 也使用帧宽高为零的 FlipBook。文档核对不能替代客户端实测。
+
+首次需要按钮光效时，模块保护动画组、FlipBook 的创建及全部初始化调用。遇到缺失接口或初始化异常，本次会话跳过按钮光效，保留按钮点击、重载气泡等独立逻辑。刷新不反复创建失败的动画层，重载界面后重新检测。
+
+本地用 `lua tools/validate_ui.lua zhCN` 验证。客户端复核时，让重载和打开设置同时亮起，从窗口正文空白处拖动，观察金焰环绕、冰火交锋是否暂停并在松手后恢复。再试拖动中关闭和重开窗口，检查光效能否恢复。使用 `/qfxam fx` 对照六种预设。
+
 ## 普通适配（原生入口）
 
 普通插件不再各自维护 Lua 适配脚本。分类、父子包、技术包、可选卡片及必要的原生设置入口由通用目录维护：`Integration/Catalog/Common.lua`、`Retail.lua` 和 `Forever.lua`。这三份文件只声明数据，由 `Integration/Catalog.lua` 与榜单共用的注册入口处理。优先用已验证的原生入口，未知插件仍使用榜单的暴雪分类匹配。命令、方法和配置分类只在用户点击后解析；无独立设置界面的插件不会新增窗口。

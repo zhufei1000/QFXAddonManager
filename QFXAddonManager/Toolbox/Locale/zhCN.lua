@@ -517,6 +517,8 @@ ns.RegisterLocale("zhCN", {
         ["Group tank"] = "队伍坦克",
         ["Hunter pet"] = "猎人宠物",
         ["No valid target"] = "没有可用目标",
+        ["Unit info restricted"] = "目标信息受限",
+        ["Mouseover only"] = "仅鼠标指向",
         ["Spell"] = "技能",
         ["Current Target"] = "当前目标",
         ["Macro"] = "宏",

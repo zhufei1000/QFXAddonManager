@@ -27,6 +27,7 @@ local presets = {
 }
 local visible, pool, attached = {}, {}, {}
 local dragging, reduced = false, false
+local flipBookUnavailable = false
 
 local function Allowed()
     return not dragging and not reduced and W:MotionAllowed()
@@ -37,11 +38,18 @@ local function RefreshVisible()
     for _, update in pairs(visible) do update(animate) end
 end
 
+function M:SetDragging(active)
+    if dragging == active then return end
+    dragging = active
+    RefreshVisible()
+end
+
 -- One subscription per manager, never per recycled button or card.
 function M:BindWindow(frame)
-    frame:HookScript("OnDragStart", function() dragging = true; RefreshVisible() end)
-    frame:HookScript("OnDragStop", function() dragging = false; RefreshVisible() end)
-    frame:HookScript("OnHide", function() dragging = false end)
+    -- A collapse or close may interrupt a drag before OnDragStop.
+    local function ResetDrag() dragging = false end
+    frame:HookScript("OnHide", ResetDrag)
+    if frame.body then frame.body:HookScript("OnHide", ResetDrag) end
     hooksecurefunc(W, "SetMotionEnabled", RefreshVisible)
     local glow = AM.API.GetGlow and AM.API.GetGlow()
     if glow and glow.GetStatus and glow.SetReducedMotion then
@@ -110,15 +118,14 @@ local function FitButton(effect, button)
     end
 end
 
-local function CreateButtonEffect(button, spec)
-    local frame = CreateFrame("Frame", nil, button)
-    frame:Hide()
-    frame:EnableMouse(false)
-    local texture = W.NoSnap(frame:CreateTexture(nil, "OVERLAY"))
-    texture:SetPoint("CENTER", frame, "CENTER")
+-- Probe the complete native setup once on first use. A client can expose
+-- animation groups without the FlipBook type or all of its setters.
+local function CreateFlipBook(texture, spec)
     local group = texture:CreateAnimationGroup()
+    if not group or not group.Play or not group.Stop or not group.IsPlaying then return end
     group:SetLooping("REPEAT")
     local flip = group:CreateAnimation("FlipBook")
+    if not flip then return end
     flip:SetOrder(1)
     flip:SetFlipBookRows(spec.rows)
     flip:SetFlipBookColumns(spec.columns)
@@ -126,6 +133,21 @@ local function CreateButtonEffect(button, spec)
     flip:SetFlipBookFrameWidth(0)
     flip:SetFlipBookFrameHeight(0)
     flip:SetDuration(spec.duration)
+    return group, flip
+end
+
+local function CreateButtonEffect(button, spec)
+    local frame = CreateFrame("Frame", nil, button)
+    frame:Hide()
+    frame:EnableMouse(false)
+    local texture = W.NoSnap(frame:CreateTexture(nil, "OVERLAY"))
+    texture:SetPoint("CENTER", frame, "CENTER")
+    local ok, group, flip = pcall(CreateFlipBook, texture, spec)
+    if not ok or not flip then
+        -- Leave the probe hidden and unbound. Never retry on every refresh.
+        flipBookUnavailable = true
+        return nil
+    end
     local effect = { frame = frame, texture = texture, group = group, flip = flip, spec = spec,
         vertical = false }
     local function Update(animate)
@@ -174,8 +196,11 @@ function M:SetButton(button, name, enabled, shape)
         end
         return effect
     end
-    pool[spec] = pool[spec] or {}
-    effect = table.remove(pool[spec]) or CreateButtonEffect(button, spec)
+    if flipBookUnavailable then return end
+    local spare = pool[spec]
+    effect = (spare and table.remove(spare)) or CreateButtonEffect(button, spec)
+    if not effect then return end
+    if not spare then pool[spec] = {} end
     effect.circle, effect.width = shape == "circle", nil
     local frame = effect.frame
     if frame:GetParent() ~= button then frame:SetParent(button) end
