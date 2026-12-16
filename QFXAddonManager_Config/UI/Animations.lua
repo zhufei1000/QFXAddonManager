@@ -10,13 +10,16 @@ local W = UI.GetWidgets()
 local unpack = table.unpack or unpack
 -- All sheets use the same 8x8 grid and transparent overscan. Only bind a
 -- texture when a control actually requests its preset.
-local function Sheet(name, duration)
-    return { file = "motion-" .. name .. ".blp", columns = 8, rows = 8,
-        duration = duration, padX = 8, padY = 7 }
+local function Sheet(name, duration, width, height)
+    local file = "motion-" .. name
+    return { wide = file .. ".blp", compact = file .. "-compact.blp",
+        square = file .. "-square.blp", circle = file .. "-circle.blp",
+        columns = 8, rows = 8, duration = duration,
+        scaleX = 1 + 16 / (width or 108), scaleY = 1 + 14 / (height or 24) }
 end
 local presets = {
-    reload   = Sheet("reload", 1.92),
-    settings = Sheet("settings", 2.56),
+    reload   = Sheet("reload", 1.92, 90, 24),
+    settings = Sheet("settings", 2.56, 110, 20),
     prism    = Sheet("prism", 2.56),
     eclipse  = Sheet("eclipse", 1.92),
     amethyst = Sheet("amethyst", 3.84),
@@ -64,14 +67,55 @@ local function Bind(owner, update)
     if owner:IsVisible() then Show() end
 end
 
--- The static state uses a single cell of the same transparent sheet.
+-- Scale the transparent margins with the artwork so the bright path follows
+-- the control edge. Portrait rectangles reuse the landscape sheets.
+local function Fit(effect, width, height)
+    local spec, texture = effect.spec, effect.texture
+    local short, long = math.min(width, height), math.max(width, height)
+    if short <= 0 then
+        texture:Hide()
+        return false
+    end
+    local layout, vertical = "square", false
+    if effect.circle then
+        layout = "circle"
+        width, height = short * 4/3, short * 4/3
+    elseif long >= short * 3 then
+        layout, vertical = "wide", height > width
+        width, height = long * spec.scaleX, short * spec.scaleY
+    elseif long >= short * 1.45 then
+        layout, vertical = "compact", height > width
+        width, height = long * (84/68), short * (48/32)
+    else
+        width, height = width * 4/3, height * 4/3
+    end
+    if effect.layout ~= layout then
+        texture:SetTexture(UI.MEDIA_PATH .. spec[layout], "CLAMP", "CLAMP", "TRILINEAR")
+        effect.layout = layout
+    end
+    texture:SetSize(width, height)
+    if effect.vertical ~= vertical then
+        texture:SetRotation(vertical and math.pi / 2 or 0)
+        effect.vertical = vertical
+    end
+    texture:Show()
+    return true
+end
+
+local function FitButton(effect, button)
+    local width, height = button:GetWidth(), button:GetHeight()
+    if effect.width ~= width or effect.height ~= height then
+        effect.width, effect.height = width, height
+        effect.ready = Fit(effect, width, height)
+    end
+end
+
 local function CreateButtonEffect(button, spec)
     local frame = CreateFrame("Frame", nil, button)
     frame:Hide()
     frame:EnableMouse(false)
     local texture = W.NoSnap(frame:CreateTexture(nil, "OVERLAY"))
-    texture:SetAllPoints()
-    texture:SetTexture(UI.MEDIA_PATH .. spec.file, "CLAMP", "CLAMP", "TRILINEAR")
+    texture:SetPoint("CENTER", frame, "CENTER")
     local group = texture:CreateAnimationGroup()
     group:SetLooping("REPEAT")
     local flip = group:CreateAnimation("FlipBook")
@@ -82,8 +126,11 @@ local function CreateButtonEffect(button, spec)
     flip:SetFlipBookFrameWidth(0)
     flip:SetFlipBookFrameHeight(0)
     flip:SetDuration(spec.duration)
+    local effect = { frame = frame, texture = texture, group = group, flip = flip, spec = spec,
+        vertical = false }
     local function Update(animate)
-        if animate then
+        if frame:IsVisible() then FitButton(effect, frame:GetParent()) end
+        if animate and effect.ready then
             if group:IsPlaying() then return end
             texture:SetTexCoord(0, 1, 0, 1)
             group:Play()
@@ -92,12 +139,16 @@ local function CreateButtonEffect(button, spec)
             texture:SetTexCoord(0, 1 / spec.columns, 0, 1 / spec.rows)
         end
     end
+    effect.update = Update
+    frame:SetScript("OnSizeChanged", function()
+        if frame:IsVisible() then Update(Allowed()) end
+    end)
     Bind(frame, Update)
-    return { frame = frame, texture = texture, group = group, flip = flip, spec = spec }
+    return effect
 end
 
 -- Pool by preset. A long browsing session reuses the same settings overlay.
-function M:SetButton(button, name, enabled)
+function M:SetButton(button, name, enabled, shape)
     local spec = assert(presets[name], "Unknown QFX button animation")
     local effect = attached[button]
     if effect and (not enabled or effect.spec ~= spec) then
@@ -108,15 +159,31 @@ function M:SetButton(button, name, enabled)
         spare[#spare + 1] = effect
         effect = nil
     end
-    if not enabled or effect then return effect end
+    if not enabled then return end
+    if effect then
+        local circle = shape == "circle"
+        if effect.circle ~= circle then
+            effect.circle, effect.width = circle, nil
+        end
+        if effect.frame:IsVisible() then
+            local animate = Allowed()
+            if effect.width ~= button:GetWidth() or effect.height ~= button:GetHeight()
+                or (effect.ready and animate ~= effect.group:IsPlaying()) then
+                effect.update(animate)
+            end
+        end
+        return effect
+    end
     pool[spec] = pool[spec] or {}
     effect = table.remove(pool[spec]) or CreateButtonEffect(button, spec)
+    effect.circle, effect.width = shape == "circle", nil
     local frame = effect.frame
     if frame:GetParent() ~= button then frame:SetParent(button) end
     frame:SetFrameLevel(button:GetFrameLevel() + 6)
-    frame:SetPoint("TOPLEFT", button, "TOPLEFT", -spec.padX, spec.padY)
-    frame:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", spec.padX, -spec.padY)
+    frame:SetAllPoints(button)
     attached[button] = effect
+    -- Have the texture and size ready before the first visible FlipBook frame.
+    if button:IsVisible() then FitButton(effect, button) end
     frame:Show()
     return effect
 end
@@ -141,29 +208,52 @@ function M:TogglePreview()
     panel:EnableMouse(true)
     panel:SetPoint("CENTER", parent, "CENTER")
     UI.SkinHost(panel)
-    local gap, inset = 3 * T.pad, 2 * T.pad
-    local width, height = S.buttonMinW + inset, T.sectionBarH
-    local top = T.rowH + inset
-    panel:SetSize(inset * 2 + width * 2 + gap, top + height * 2 + gap + inset)
+    local inset, unit = 2 * T.pad, T.sectionBarH
+    local width = S.buttonMinW + inset
+    local col, row = width + 2 * inset, 4 * unit + T.rowH
+    local top = 2 * T.rowH + T.pad
+    panel:SetSize(col * 3 + inset, top + 2 * row + T.pad)
     local title = W.Font(panel, T.sectionSize, unpack(S.warmAccentHi))
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", inset, -T.pad)
     title:SetText(L.MOTION_PREVIEW)
     panel.close = W:CloseButton(panel, { tooltip = L.CLOSE })
     panel.samples = {}
-    local names = { "prism", "eclipse", "amethyst", "tide" }
-    local labels = { L.MOTION_PRISM, L.MOTION_ECLIPSE, L.MOTION_AMETHYST, L.MOTION_TIDE }
+    local names = { "reload", "settings", "prism", "eclipse", "amethyst", "tide" }
+    local labels = { L.MOTION_RELOAD, L.MOTION_SETTINGS, L.MOTION_PRISM,
+        L.MOTION_ECLIPSE, L.MOTION_AMETHYST, L.MOTION_TIDE }
     for index, name in ipairs(names) do
         local sample = CreateFrame("Frame", nil, panel)
-        sample:SetSize(width, height)
-        sample:SetPoint("TOPLEFT", panel, "TOPLEFT", inset + ((index - 1) % 2) * (width + gap),
-            -top - math.floor((index - 1) / 2) * (height + gap))
-        W:SkinFrame(sample, { bg = S.buttonBg, border = S.buttonBorder })
-        local label = W.Font(sample, T.labelSize, unpack(S.text))
-        label:SetPoint("CENTER")
+        local x = T.pad + ((index - 1) % 3 + 0.5) * col
+        local y = top + math.floor((index - 1) / 3) * row
+        sample:SetPoint("CENTER", panel, "TOPLEFT", x, -y - 2 * unit)
+        sample.base = CreateFrame("Frame", nil, sample)
+        sample.base:SetAllPoints(sample)
+        W:SkinFrame(sample.base, { bg = S.buttonBg, border = S.buttonBorder })
+        local label = W.Font(panel, T.labelSize, unpack(S.text))
+        label:SetPoint("CENTER", panel, "TOPLEFT", x, -y - 4 * unit - T.pad)
         label:SetText(labels[index])
         panel.samples[name] = sample
-        self:SetButton(sample, name, true)
     end
+    local sizes = {
+        wide = { width, unit }, compact = { 3 * unit, 1.5 * unit },
+        square = { 2 * unit, 2 * unit }, tall = { unit, 3.25 * unit },
+        circle = { 2 * unit, 2 * unit },
+    }
+    local function Select(shape)
+        panel.shape = shape
+        local size = sizes[shape]
+        for name, sample in pairs(panel.samples) do
+            sample:SetSize(size[1], size[2])
+            sample.base:SetShown(shape ~= "circle")
+            self:SetButton(sample, name, true, shape == "circle" and shape or nil)
+        end
+    end
+    Select("wide")
+    panel.tabs = W:Tabs(panel, -T.rowH, {
+        { key = "wide", label = L.MOTION_WIDE }, { key = "compact", label = L.MOTION_COMPACT },
+        { key = "square", label = L.MOTION_SQUARE }, { key = "tall", label = L.MOTION_TALL },
+        { key = "circle", label = L.MOTION_CIRCLE },
+    }, function() return panel.shape end, Select, { padX = inset })
     parent:HookScript("OnHide", function() panel:Hide() end)
     self.preview = panel
     panel:Show()

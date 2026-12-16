@@ -427,7 +427,7 @@ local function BuildFactoryDetail(panel, item, W)
             if openOptions or canEditCommand then
                 UI.BindOpenOptionsAttention(row, function()
                     return openOptions or QFXAM.GetAddonOptionsCommand(openName)
-                end, manualOptionsOnly)
+                end)
             end
             y = y - h
         end

@@ -89,7 +89,8 @@ function UI.SetButtonAttention(button, active, key)
     if not button then return end
     button.qfxAttentionActive = active and true or false
     if UI.Animations then
-        return UI.Animations:SetButton(button, key == OPEN_OPTIONS_GLOW_KEY and "settings" or "reload", active)
+        local preset = key == OPEN_OPTIONS_GLOW_KEY and "eclipse" or "reload"
+        return UI.Animations:SetButton(button, preset, active)
     end
     local W = UI.GetWidgets()
     local G = QFXAM.API.GetGlow and QFXAM.API.GetGlow() or rawget(_G, "QFXGlow")
@@ -115,11 +116,12 @@ function UI.SetButtonAttention(button, active, key)
     end
 end
 
-function UI.BindOpenOptionsAttention(row, available, manualOnly)
+function UI.BindOpenOptionsAttention(row, available)
     local button, W = row._leftRegion._dimTargets[1], UI.GetWidgets()
     local function Refresh()
-        UI.SetButtonAttention(button, button:IsVisible() and (manualOnly or not QFXAM.GetOpenOptionsOnCardClick())
-            and not W:InCombatLocked() and (not available or available()), OPEN_OPTIONS_GLOW_KEY)
+        -- Auto-open controls the card click, not the visible launcher.
+        UI.SetButtonAttention(button, button:IsVisible() and not W:InCombatLocked()
+            and (not available or available()), OPEN_OPTIONS_GLOW_KEY)
     end
     button:HookScript("OnShow", Refresh)
     button:HookScript("OnHide", function() UI.SetButtonAttention(button, false, OPEN_OPTIONS_GLOW_KEY) end)

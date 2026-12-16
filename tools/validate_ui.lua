@@ -73,6 +73,7 @@ function methods:SetAtlas(v)
     if v:match("^classicon%-") then self.coords = { 0.125, 0.375, 0.5, 0.75 } end
 end
 function methods:SetTexCoord(...) self.coords = { ... } end
+function methods:SetRotation(angle) self.rotation = angle end
 function methods:SetDesaturated(v) self.desaturated = v end
 function methods:EnableMouse(v) self.mouseEnabled = v end
 function methods:SetVertexColor(...) self.tint = { ... } end
@@ -736,14 +737,18 @@ local animations = UI.Animations
 local optionsEffect = assert(animations:GetButtonEffect(openButton))
 do
     local effect = optionsEffect
-    assert(effect.texture.texture:find("motion-settings.blp", 1, true) and not effect.group.playing)
+    assert(effect.texture.texture:find("motion-eclipse.blp", 1, true) and not effect.group.playing)
+    assert(effect.texture:IsVisible() and effect.texture:GetWidth() > openButton:GetWidth())
     assert(not effect.frame.mouseEnabled and not QFXGlow:IsActive(openButton, "QFXAddonManager.openOptions"))
     W:SetMotionEnabled(true)
     W:Refresh(UI.detailPanel.factoryContent)
-    assert(effect.group.playing and effect.flip.duration == 2.56 and effect.flip.flipFrames == 64)
+    assert(effect.group.playing and effect.flip.duration == 1.92 and effect.flip.flipFrames == 64)
     local plays = effect.group.playCount
     W:Refresh(UI.detailPanel.factoryContent)
     assert(effect.group.playCount == plays, "Ordinary refresh must preserve the animation phase")
+    effect.group:Stop()
+    W:Refresh(UI.detailPanel.factoryContent)
+    assert(effect.group.playing and effect.group.playCount == plays + 1, "A stopped launcher resumes on refresh")
     W:SetMotionEnabled(false)
     assert(not effect.group.playing and effect.texture.coords[2] == 1/8 and effect.texture.coords[4] == 1/8,
         "Reduced motion must show only the static cell")
@@ -763,7 +768,24 @@ openButton:Click(); assert(AM.openedOptions == "Addon2" and openButton.alpha == 
 AM.openedOptions = nil
 clickToggle:Click()
 assert(AM.db.ui.openOptionsOnCardClick and clickToggle._state and not AM.openedOptions)
-assert(not animations:GetButtonEffect(openButton), "Auto-open mode must clear the hint")
+assert(animations:GetButtonEffect(openButton) == optionsEffect, "Auto-open must keep the visible launcher lit")
+assert(optionsEffect.texture:IsVisible() and not optionsEffect.group.playing, "Static Fire & Ice remains visible")
+do
+    local wasPending = AM.reloadRequired
+    W:SetMotionEnabled(true)
+    AM.reloadRequired = true
+    UI.UpdateReloadPrompt()
+    local gold = assert(animations:GetButtonEffect(UI.frame.reloadButton))
+    assert(gold.texture.texture:find("motion-reload.blp", 1, true) and gold.group.playing)
+    assert(optionsEffect.texture.texture:find("motion-eclipse.blp", 1, true) and optionsEffect.group.playing)
+    assert(optionsEffect.frame:GetParent() == openButton and gold.frame:GetParent() == UI.frame.reloadButton)
+    gold.group:Stop()
+    UI.UpdateReloadPrompt()
+    assert(gold.group.playing and optionsEffect.group.playing)
+    AM.reloadRequired = wasPending
+    UI.UpdateReloadPrompt()
+    W:SetMotionEnabled(false)
+end
 
 -- A center panel dismisses registered special frames before it appears.
 local function DismissSpecialFrames()
@@ -998,6 +1020,7 @@ UI.Show()
 assert(not UI.frame.reloadButton:GetScript("OnUpdate"), "Reload reminder must not poll")
 local reloadState = assert(animations:GetButtonEffect(reloadButton))
 assert(reloadState.texture.texture:find("motion-reload.blp", 1, true) and not reloadState.frame.mouseEnabled)
+assert(reloadState.texture:IsVisible() and reloadState.texture:GetWidth() == 106 and reloadState.texture:GetHeight() == 38)
 assert(not QFXGlow:IsActive(reloadButton, "QFXAddonManager.reload"), "Do not stack the stock proc glow")
 assert(not reloadState.group.playing, "Reduced motion must keep the reload effect static")
 assert(not bubble.spin.playing and not bubble.pulse.playing, "Reduced motion also freezes callout art")
@@ -1219,7 +1242,7 @@ do
     animations:TogglePreview()
     local preview = assert(animations.preview)
     local effects = {}
-    for name, seconds in pairs({prism=2.56, eclipse=1.92, amethyst=3.84, tide=2.56}) do
+    for name, seconds in pairs({reload=1.92, settings=2.56, prism=2.56, eclipse=1.92, amethyst=3.84, tide=2.56}) do
         local sample = assert(preview.samples[name])
         local fx = assert(animations:GetButtonEffect(sample))
         assert(fx.flip.duration == seconds and fx.flip.flipFrames == 64 and fx.group.looping == "REPEAT")
@@ -1235,6 +1258,51 @@ do
     end
     Check(true)
     local count = #frames
+    local playCounts = {}
+    for name, effect in pairs(effects) do playCounts[name] = effect.group.playCount end
+    local function Select(key, layout, angle)
+        for _, tab in ipairs({preview.tabs:GetChildren()}) do
+            if tab._key == key then tab:Click() end
+        end
+        assert(preview.shape == key)
+        for name, fx in pairs(effects) do
+            local suffix = layout == "wide" and "" or "-" .. layout
+            assert(fx.texture.texture:find("motion-" .. name .. suffix .. ".blp", 1, true))
+            assert((fx.texture.rotation or 0) == angle and preview.samples[name].base:IsShown() == (key ~= "circle"))
+            assert(fx.group.playCount == playCounts[name], "Changing proportions must preserve playback")
+        end
+        Check(true)
+    end
+    Select("compact", "compact", 0)
+    Select("square", "square", 0)
+    Select("tall", "wide", math.pi / 2)
+    Select("circle", "circle", 0)
+    Select("square", "square", 0)
+    Select("wide", "wide", 0)
+    local sample, fx = preview.samples.prism, effects.prism
+    local function Resize(width, height)
+        sample:SetSize(width, height)
+        fx.frame:GetScript("OnSizeChanged")(fx.frame, width, height)
+    end
+    Resize(32, 68)
+    assert(fx.texture.rotation == math.pi / 2 and fx.texture:GetWidth() == 84 and fx.texture:GetHeight() == 48)
+    Resize(48, 48)
+    assert(fx.texture.rotation == 0 and fx.texture:GetWidth() == 64 and fx.texture:GetHeight() == 64)
+    Resize(96, 48)
+    assert(animations:SetButton(sample, "prism", true, "circle") == fx)
+    assert(fx.texture:GetWidth() == 64 and fx.texture:GetHeight() == 64)
+    animations:SetButton(sample, "prism", false)
+    assert(animations:SetButton(sample, "prism", true) == fx and fx.layout == "compact")
+    Resize(0, 48)
+    assert(not fx.texture:IsShown() and not fx.group.playing)
+    Resize(108, 24)
+    assert(fx.texture:IsShown() and fx.group.playing and fx.texture:GetWidth() == 124)
+    sample:Hide()
+    Resize(48, 48)
+    assert(not fx.group.playing and fx.layout == "wide")
+    sample:Show()
+    assert(fx.layout == "square" and fx.group.playing)
+    Resize(108, 24)
     for i = 1, 50 do
         animations:TogglePreview()
         Check(false)
@@ -1255,7 +1323,7 @@ do
     UI.frame.body:Hide(); Check(false)
     UI.frame.body:Show(); Check(false)
     assert(not preview:IsShown())
-    print("PASS: " .. GetLocale() .. " four native presets, 50 preview cycles, reuse, drag, hide and reduced motion")
+    print("PASS: " .. GetLocale() .. " six native presets, five shapes, resize, 50 preview cycles, reuse, drag, hide and reduced motion")
 end
 UI.Hide(); tick(0.04); W:SetMotionEnabled(false)
 assert(not UI.frame:IsShown() and W:GetMotionActivity() == 0, "Disabling motion during close must complete the requested dismissal")
