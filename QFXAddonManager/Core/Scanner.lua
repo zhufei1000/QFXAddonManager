@@ -188,6 +188,15 @@ local function BuildAddOnMeta(name, title, notes, gen)
     }
 end
 
+-- A mixed account state says nothing about this character's checkbox.
+local function IsEnabledForPlayer(name, state, reason)
+    if state ~= 1 then return state == 2 end
+    local player = UnitName and UnitName("player")
+    local current = player and API.ReadAddOnEnableState and API.ReadAddOnEnableState(name, player)
+    if current == 0 or current == 2 then return current == 2 end
+    return reason ~= "DISABLED"
+end
+
 -- Refresh the cache in place: info tables are reused across scans (only the
 -- session-mutable enable/loaded state is rewritten), so repeated scans do not
 -- allocate per-addon tables or lowercase sort keys.
@@ -246,7 +255,7 @@ function QFXAM.ScanAddOns(newDisplaySession)
             info.deps = meta.deps
             info.optdeps = meta.optdeps
             info.state = state
-            info.enabled = state == 2 or state == 1
+            info.enabled = IsEnabledForPlayer(name, state, reason)
             info.loaded = loaded
             info.lod = lod
             info.adapted = meta.adapted
@@ -298,7 +307,7 @@ function QFXAM.RefreshAddOnStates(name)
     local function Update(info)
         local _, _, _, loadable, reason = API.GetAddOnInfo(info.name)
         info.state = API.GetAddOnEnableState(info.name) or 0
-        info.enabled = info.state == 1 or info.state == 2
+        info.enabled = IsEnabledForPlayer(info.name, info.state, reason)
         info.loaded = API.IsAddOnLoaded(info.name) and true or false
         info.reason = reason
         info.loadable = (loadable or (info.lod and reason == "DEMAND_LOADED")) and true or false

@@ -138,12 +138,17 @@ function QFXAM.CreateMinimapButton()
     QFXAM.minimapButton = btn
 end
 
+local function InitializeAddonStates()
+    QFXAM.InitDB()
+    if QFXAM.RememberNativeAddonChanges then QFXAM.RememberNativeAddonChanges(true) end
+    QFXAM.ApplyAddonDefaults()
+    if QFXAM.ApplyClassRules then QFXAM.ApplyClassRules() end
+end
+
 function QFXAM.Initialize()
     if QFXAM.RegisterReloadShortcut then QFXAM.RegisterReloadShortcut() end
     if QFXAM.RegisterSharedMedia then QFXAM.RegisterSharedMedia() end
-    QFXAM.InitDB()
-    QFXAM.ApplyAddonDefaults()
-    if QFXAM.ApplyClassRules then QFXAM.ApplyClassRules() end
+    InitializeAddonStates()
     if QFXAM.Widgets and QFXAM.Widgets.ApplyBrand then
         QFXAM.Widgets.ApplyBrand()
     end
@@ -195,17 +200,18 @@ local function ScheduleRescan()
 end
 
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("PLAYER_REGEN_DISABLED")
 frame:SetScript("OnEvent", function(_, event, addonName)
     if event == "PLAYER_LOGIN" then
         QFXAM.Initialize()
+    elseif event == "PLAYER_LOGOUT" and QFXAM.RememberNativeAddonChanges then
+        QFXAM.RememberNativeAddonChanges()
     elseif event == "ADDON_LOADED" and addonName == QFXAM.name then
         if QFXAM.RegisterSharedMedia then QFXAM.RegisterSharedMedia() end
-        QFXAM.InitDB()
-        QFXAM.ApplyAddonDefaults()
-        if QFXAM.ApplyClassRules then QFXAM.ApplyClassRules() end
+        InitializeAddonStates()
     elseif event == "ADDON_LOADED" and addonName ~= QFXAM.name and QFXAM.db then
         ScheduleRescan()
     elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then

@@ -23,10 +23,19 @@ function API.GetAddOnMetadata(nameOrIndex, key)
     return Safe(C_AddOns and C_AddOns.GetAddOnMetadata, nameOrIndex, key) or Safe(_G.GetAddOnMetadata, nameOrIndex, key)
 end
 
-function API.GetAddOnEnableState(nameOrIndex)
-    local state = Safe(C_AddOns and C_AddOns.GetAddOnEnableState, nameOrIndex)
+function API.ReadAddOnEnableState(nameOrIndex, character)
+    local state
+    if character then
+        state = Safe(C_AddOns and C_AddOns.GetAddOnEnableState, nameOrIndex, character)
+    else
+        state = Safe(C_AddOns and C_AddOns.GetAddOnEnableState, nameOrIndex)
+    end
     if state ~= nil then return state end
-    return Safe(_G.GetAddOnEnableState, nil, nameOrIndex) or 0
+    return Safe(_G.GetAddOnEnableState, character, nameOrIndex)
+end
+
+function API.GetAddOnEnableState(nameOrIndex)
+    return API.ReadAddOnEnableState(nameOrIndex) or 0
 end
 
 function API.IsAddOnLoaded(nameOrIndex)

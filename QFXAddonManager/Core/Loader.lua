@@ -39,6 +39,39 @@ local function SetAndRememberAddonEnabled(name, enabled, restoring, children)
     return true
 end
 
+local failedRestores = {}
+
+-- Logout can miss the last native checkbox change. Before startup restores,
+-- accept a native OFF even if the previous session saved ON. An automatic
+-- class disable must still be reversible when switching characters.
+function QFXAM.RememberNativeAddonChanges(starting)
+    local saved = QFXAM.db and QFXAM.db.addonEnablement
+    if not saved or not next(saved) or not QFXAM.GetAddonPowerInventory then return end
+    if starting then
+        if QFXAM.addonDefaultsApplied then return end
+    elseif not QFXAM.addonDefaultsApplied or QFXAM.classRulesPending then return end
+    local previous = starting and QFXAM.db.addonClassState
+    local installed, _, protected, children = QFXAM.GetAddonPowerInventory()
+    for name, manual in pairs(saved) do
+        if type(manual) == "boolean" and installed[name] and not failedRestores[name]
+            and not (type(previous) == "table" and previous[name])
+            and not protected[name] and not children[name]
+            and not (QFXAM.IsLegacyToolboxAddon and QFXAM.IsLegacyToolboxAddon(name))
+            and not (QFXAM.IsAddonClassBlocked and QFXAM.IsAddonClassBlocked(name)) then
+            -- An unavailable API or a mixed character selection is not an
+            -- account-wide choice. Never turn either into a saved disable.
+            local state = API.ReadAddOnEnableState(name)
+            local enabled = state == 2
+            if (state == 0 or (not starting and state == 2)) and enabled ~= QFXAM.GetAddonModeTarget(name, manual) then
+                if not QFXAM.RememberModeAddonOverride(name, enabled) then
+                    saved[name] = enabled
+                    QFXAM.SyncGlobalModeExclusions({ name = name }, enabled)
+                end
+            end
+        end
+    end
+end
+
 function QFXAM.ApplyAddonDefaults()
     if not QFXAM.db or QFXAM.addonDefaultsApplied then return end
     if InCombatLockdown and InCombatLockdown() and type(QFXAM.db.addonClassRules) == "table"
@@ -78,7 +111,8 @@ function QFXAM.ApplyAddonDefaults()
                     if saved[name] == nil and QFXAM.seedExistingAddonEnablement then
                         -- Existing users keep their game settings during migration.
                         saved[name] = state == 1 or state == 2
-                    elseif state == (effective and 2 or 0) then
+                    elseif state == (effective and 2 or 0) or (state == 1 and saved[name] ~= nil) then
+                        -- Preserve character-specific selections in the native list.
                         saved[name] = desired
                     else
                         local fromDefaults = saved[name] == nil and not QFXAM.seedExistingAddonEnablement
@@ -96,6 +130,8 @@ function QFXAM.ApplyAddonDefaults()
                             if fromDefaults then
                                 appliedDefaults[#appliedDefaults + 1] = { name = name, enabled = desired and true or false }
                             end
+                        else
+                            failedRestores[name] = true
                         end
                     end
                 end
