@@ -276,6 +276,98 @@ function UI.OpenToolboxSettings(key)
     UI.RefreshToolboxSettings()
 end
 
+local SWITCH_TICKER_TITLES = {
+    macro_enhance = L.SWITCH_MACRO,
+    set_viewer = L.SWITCH_SETS,
+    fast_loot = L.SWITCH_LOOT,
+}
+
+-- Rebuild only the ticker's descriptor list when its members, titles or
+-- backing switches change. Value-only changes keep these descriptors (and
+-- their closures) alive and are painted directly below without re-measuring.
+local function ReconcileSwitchTickerItems(tickerState)
+    local items, descriptors = tickerState.items, tickerState.descriptors
+    local W = UI.GetWidgets()
+    local entries, ns = T.GetSwitchSummaryEntries(), T.GetNamespace()
+    local wanted, nextDescriptors = {}, {}
+    tickerState.changed = false
+    for index, entry in ipairs(entries) do
+        local cacheKey = entry.kind .. "\001" .. entry.key
+        local desc = descriptors[cacheKey]
+        if entry.kind == "builtin" then
+            local key = entry.key
+            local definition = ns and ns.modules and ns.modules[key]
+            local title = definition and ns.L(definition.titleKey) or SWITCH_TICKER_TITLES[key] or key
+            local label = title .. ":"
+            if not desc or desc.label ~= label then
+                desc = {
+                    key = key, label = label,
+                    getText = function()
+                        local current = T.GetNamespace()
+                        if not current or not current.db then return "-" end
+                        return T.IsEnabled(key) and L.SWITCH_ON or L.SWITCH_OFF
+                    end,
+                    color = function() return T.IsEnabled(key) and W:Tokens().good or W:Tokens().textMuted end,
+                }
+            end
+        else
+            local switch = entry.data
+            local switchTitle = type(switch.title) == "function" and switch.title() or switch.title or switch.key
+            local label = switchTitle .. ":"
+            if not desc or desc.label ~= label or desc.switch ~= switch then
+                desc = {
+                    key = switch.key, label = label, switch = switch,
+                    getText = function() return switch.get() and L.SWITCH_ON or L.SWITCH_OFF end,
+                    color = function() return switch.get() and W:Tokens().good or W:Tokens().textMuted end,
+                }
+            end
+        end
+        wanted[index] = desc
+        nextDescriptors[cacheKey] = desc
+        if items[index] ~= desc then tickerState.changed = true end
+    end
+    if #items ~= #wanted then tickerState.changed = true end
+    for index = #items, #wanted + 1, -1 do items[index] = nil end
+    for index, desc in ipairs(wanted) do items[index] = desc end
+    tickerState.descriptors = nextDescriptors
+    return items
+end
+
+local function UpdateSwitchTickerValues(status, tickerState)
+    for _, cfg in ipairs(tickerState.items) do
+        local row = status.pool and status.pool[cfg.key]
+        if row and row._value then
+            local value = tostring(cfg.getText() or "")
+            if row._value:GetText() ~= value then row._value:SetText(value) end
+            local c = cfg.color()
+            local previous = row._toolboxTickerColor
+            local alpha = c[4] or 1
+            if not previous or previous[1] ~= c[1] or previous[2] ~= c[2]
+                or previous[3] ~= c[3] or previous[4] ~= alpha then
+                row._value:SetTextColor(c[1], c[2], c[3], alpha)
+                row._toolboxTickerColor = { c[1], c[2], c[3], alpha }
+            end
+        end
+    end
+end
+
+local function RefreshToolboxSwitchStatus(status)
+    local tickerState = status._toolboxTickerState
+    if not tickerState then status:Refresh(); return end
+    local tickerWidth = UI.frame.headerLine:GetWidth()
+    if not tickerWidth or tickerWidth < 1 then tickerWidth = UI.detailPanel:GetWidth() end
+    local widthChanged = tickerWidth and tickerWidth >= 1
+        and math.abs(status:GetWidth() - tickerWidth) > 0.01
+    if widthChanged then status:SetWidth(tickerWidth) end
+    ReconcileSwitchTickerItems(tickerState)
+    if widthChanged or tickerState.changed then
+        tickerState.changed = false
+        status:Refresh()
+        return
+    end
+    UpdateSwitchTickerValues(status, tickerState)
+end
+
 function UI.LayoutToolboxDetail()
     local panel, W = UI.detailPanel, UI.GetWidgets()
     if not panel or not panel.factoryHost then return end
@@ -305,52 +397,31 @@ function UI.LayoutToolboxDetail()
         end
         row:Hide()
         panel.toolboxActions = actions
+        panel._toolboxActionsCombat = W:InCombatLocked() and true or false
     end
     if panel.toolboxActions then
         panel.toolboxActions:Show()
-        W:Refresh(panel.toolboxActions)
+        local combatBlocked = W:InCombatLocked() and true or false
+        if panel._toolboxActionsCombat ~= combatBlocked then
+            panel._toolboxActionsCombat = combatBlocked
+            W:Refresh(panel.toolboxActions)
+        end
     end
     if not UI.toolboxSwitchStatus then
-        local titles = { macro_enhance = L.SWITCH_MACRO, set_viewer = L.SWITCH_SETS, fast_loot = L.SWITCH_LOOT }
         -- 跑马灯与主窗分割线同宽（headerLine 左右锚点之间的整段宽度）。
         local tickerWidth = UI.frame.headerLine:GetWidth()
         if not tickerWidth or tickerWidth < 1 then tickerWidth = panel:GetWidth() end
+        local tickerState = { items = {}, descriptors = {} }
         local strip = W:StatusTicker(UI.frame.body, {
             width = tickerWidth, height = 18,
             stateTexts = { L.SWITCH_ON, L.SWITCH_OFF, "-" },
-            items = function()
-                local ns, items = T.GetNamespace(), {}
-                for _, entry in ipairs(T.GetSwitchSummaryEntries()) do
-                    if entry.kind == "builtin" then
-                        local key = entry.key
-                        local definition = ns and ns.modules and ns.modules[key]
-                        local title = definition and ns.L(definition.titleKey) or titles[key] or key
-                        items[#items + 1] = {
-                            key = key, label = title .. ":",
-                            getText = function()
-                                local current = T.GetNamespace()
-                                if not current or not current.db then return "-" end
-                                return T.IsEnabled(key) and L.SWITCH_ON or L.SWITCH_OFF
-                            end,
-                            color = function() return T.IsEnabled(key) and W:Tokens().good or W:Tokens().textMuted end,
-                        }
-                    else
-                        local switch = entry.data
-                        local switchTitle = type(switch.title) == "function" and switch.title() or switch.title or switch.key
-                        items[#items + 1] = {
-                            key = switch.key, label = switchTitle .. ":",
-                            getText = function() return switch.get() and L.SWITCH_ON or L.SWITCH_OFF end,
-                            color = function() return switch.get() and W:Tokens().good or W:Tokens().textMuted end,
-                        }
-                    end
-                end
-                return items
-            end,
+            items = function() return ReconcileSwitchTickerItems(tickerState) end,
         })
+        strip._toolboxTickerState = tickerState
         strip:SetPoint("BOTTOMRIGHT", UI.frame.headerLine, "TOPRIGHT", 0, 6)
         UI.toolboxSwitchStatus = strip
     end
-    W:Refresh(UI.toolboxSwitchStatus)
+    RefreshToolboxSwitchStatus(UI.toolboxSwitchStatus)
 end
 
 -- The builtin tools view mirrors the legacy QFXToolBox grouping in the right
@@ -465,13 +536,22 @@ function UI.RefreshForCombat()
     if UI.classEditor and UI.classEditor:IsShown() then UI.GetWidgets():Refresh(UI.classEditor) end
     local frame = UI.frame
     if not frame or not frame:IsShown() or frame._qfxClosing then return end
+    local W = UI.GetWidgets()
+    local combatBlocked = W:InCombatLocked() and true or false
     if UI.mainCollapsed then
         local ns = T.GetNamespace()
-        if ns and ns.QFXManagerHost then ns.QFXManagerHost.Refresh() end
+        local host = ns and ns.QFXManagerHost
+        if host and host.active then host.Refresh() end
+        frame._qfxCombatBlocked = combatBlocked
     else
-        UI.GetWidgets():Refresh(frame.scaleHost)
-        UI.GetWidgets():Refresh(frame.languageHost)
-        UI.GetWidgets():Refresh(frame.minimapButtonsHost)
+        -- Only controls whose combat-blocked state changed need repainting.
+        -- Repeating the same combat state does not repaint unchanged chrome.
+        if frame._qfxCombatBlocked ~= combatBlocked then
+            frame._qfxCombatBlocked = combatBlocked
+            W:Refresh(frame.scaleHost)
+            W:Refresh(frame.languageHost)
+            W:Refresh(frame.minimapButtonsHost)
+        end
         UI.RefreshList()
         UI.RefreshDetail()
     end

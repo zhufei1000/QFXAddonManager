@@ -56,9 +56,7 @@ local function L(key)
     return ns.L and ns.L(key) or key
 end
 
-local function IsSecret(value)
-    return type(issecretvalue) == "function" and issecretvalue(value) or false
-end
+local IsSecret = ns.Compat.IsSecretValue
 
 local function Trim(value)
     if ns.Util and ns.Util.Trim then return ns.Util.Trim(value) end
@@ -147,17 +145,21 @@ end
 -- 语音播放（失败回退客户端朗读）
 -- ---------------------------------------------------------------------------
 
-local function PlayDeathVoice(db, playVoice)
-    db = EnsureDB(db)
-    if not db.voiceEnabled then return false end
-    if playVoice == false then return false end
-    if Audio.PlaySoundPath and Audio.PlaySoundPath(ResolveVoicePath(db)) then
+local function PlayResolvedVoice(path)
+    if Audio.PlaySoundPath and Audio.PlaySoundPath(path) then
         return true
     end
     if Audio.SpeakText then
         return Audio.SpeakText(L("You are dead"))
     end
     return false
+end
+
+local function PlayDeathVoice(db, playVoice)
+    db = EnsureDB(db)
+    if not db.voiceEnabled then return false end
+    if playVoice == false then return false end
+    return PlayResolvedVoice(ResolveVoicePath(db))
 end
 
 -- ---------------------------------------------------------------------------
@@ -539,8 +541,8 @@ ns.RegisterModule(KEY, {
                         labelW = 132,
                         buttonW = 250,
                         onPreview = function(value)
-                            if Audio.ResolveSoundPath and Audio.PlaySoundPath then
-                                Audio.PlaySoundPath(Audio.ResolveSoundPath(value))
+                            if Audio.ResolveSoundPath then
+                                PlayResolvedVoice(Audio.ResolveSoundPath(value))
                             end
                         end,
                     })

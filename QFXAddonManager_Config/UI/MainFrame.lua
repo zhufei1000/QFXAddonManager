@@ -500,11 +500,19 @@ function UI.Toggle()
 end
 
 
-function UI.Refresh(displayReady)
-    if UI.frame and UI.frame.minimapButtonsHost then UI.GetWidgets():Refresh(UI.frame.minimapButtonsHost) end
+function UI.Refresh(displayReady, scope)
+    local targeted = scope == "cards" or scope == "toolbox"
+    if not targeted and UI.frame and UI.frame.minimapButtonsHost then
+        UI.GetWidgets():Refresh(UI.frame.minimapButtonsHost)
+    end
     -- Scanning or refreshing enablement already built the display model.
     if displayReady ~= true then QFXAM.BuildDisplayList() end
     if not QFXAM.GetSelectedItem() then QFXAM.SelectItem(nil) end
+    if targeted then
+        UI.RefreshList()
+        UI.RefreshDetail()
+        return
+    end
     if UI.frame and UI.frame.search and UI.frame.search.SetText
         and not (UI.frame.search.qfxSearchPending ~= nil and UI.frame.search.qfxSearchBase == QFXAM.State.search)
         and UI.frame.search:GetText() ~= (QFXAM.State.search or "") then

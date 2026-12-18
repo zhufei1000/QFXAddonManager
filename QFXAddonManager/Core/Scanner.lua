@@ -27,6 +27,20 @@ local function EnsureCache()
 end
 
 local function Lower(s) return string.lower(tostring(s or "")) end
+local RefreshDisplayStates
+
+local function PlayerCharacterID()
+    if API.GetPlayerCharacterID then return API.GetPlayerCharacterID() end
+    if type(UnitGUID) == "function" then
+        local ok, guid = pcall(UnitGUID, "player")
+        if ok and type(guid) == "string" and guid ~= "" then return guid end
+    end
+    if type(UnitName) == "function" then
+        local ok, name = pcall(UnitName, "player")
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return nil
+end
 
 -- Dual-line card names: strip color codes for the plain display text and detect
 -- localized (non-ASCII) titles so the Chinese line never falls back to English.
@@ -189,10 +203,14 @@ local function BuildAddOnMeta(name, title, notes, gen)
 end
 
 -- A mixed account state says nothing about this character's checkbox.
-local function IsEnabledForPlayer(name, state, reason)
+local function IsEnabledForPlayer(name, state, reason, character)
     if state ~= 1 then return state == 2 end
-    local player = UnitName and UnitName("player")
-    local current = player and API.ReadAddOnEnableState and API.ReadAddOnEnableState(name, player)
+    if character and API.GetPlayerAddOnEnableState then
+        local enabled = API.GetPlayerAddOnEnableState(name, character)
+        if enabled ~= nil then return enabled end
+    end
+    local current
+    if character and API.ReadAddOnEnableState then current = API.ReadAddOnEnableState(name, character) end
     if current == 0 or current == 2 then return current == 2 end
     return reason ~= "DISABLED"
 end
@@ -213,6 +231,7 @@ function QFXAM.ScanAddOns(newDisplaySession)
 
     local gen = QFXAM.registrationGeneration or 0
     local count = API.GetNumAddOns()
+    local character = PlayerCharacterID()
     for i = 1, count do
         local name, title, notes, loadable, reason, security, updateAvailable = API.GetAddOnInfo(i)
         if name and reason ~= "MISSING" then
@@ -255,7 +274,7 @@ function QFXAM.ScanAddOns(newDisplaySession)
             info.deps = meta.deps
             info.optdeps = meta.optdeps
             info.state = state
-            info.enabled = IsEnabledForPlayer(name, state, reason)
+            info.enabled = IsEnabledForPlayer(name, state, reason, character)
             info.loaded = loaded
             info.lod = lod
             info.adapted = meta.adapted
@@ -304,10 +323,11 @@ end
 function QFXAM.RefreshAddOnStates(name)
     local cache = QFXAM.Cache
     if not cache or not cache.list then return QFXAM.ScanAddOns() end
+    local character = PlayerCharacterID()
     local function Update(info)
         local _, _, _, loadable, reason = API.GetAddOnInfo(info.name)
         info.state = API.GetAddOnEnableState(info.name) or 0
-        info.enabled = IsEnabledForPlayer(info.name, info.state, reason)
+        info.enabled = IsEnabledForPlayer(info.name, info.state, reason, character)
         info.loaded = API.IsAddOnLoaded(info.name) and true or false
         info.reason = reason
         info.loadable = (loadable or (info.lod and reason == "DEMAND_LOADED")) and true or false
@@ -331,7 +351,7 @@ function QFXAM.RefreshAddOnStates(name)
     else
         for _, entry in ipairs(cache.list) do Update(entry) end
     end
-    QFXAM.BuildDisplayList()
+    RefreshDisplayStates()
 end
 
 local function TextMatches(text, needle)
@@ -573,6 +593,55 @@ local function AddSingleBundles(category, needle)
         local visible = category == "single" or (custom and (category == "all" or CategoryMatches(item, category)))
         if visible and (AddonMatchesSearch(item.source or item, needle) or SingleListMatchesSearch(item.children, needle)) then
             table.insert(QFXAM.Cache.display, item)
+        end
+    end
+end
+
+-- Update state on the existing cards instead of rebuilding and sorting the
+-- entire display model after one power/class change. Session ordering and card
+-- identities are intentionally frozen; only painted state fields change.
+RefreshDisplayStates = function()
+    for _, item in ipairs(QFXAM.Cache.display or {}) do
+        if item.type == "module" and Modules then
+            local moduleInstalled = Modules.IsModuleInstalled(item.key)
+            local installed, _, loaded = Modules.GetStats(item.key)
+            local primaryInfo = moduleInstalled and Modules.GetPrimaryInfo(item.key) or nil
+            local primaryEnabled, primaryLoaded = PrimaryState(primaryInfo)
+            item.installed = moduleInstalled and installed or 0
+            item.enabled = primaryEnabled
+            item.enabledCount = primaryEnabled and 1 or 0
+            item.loaded = primaryLoaded
+            item.loadedCount = moduleInstalled and loaded or 0
+        elseif item.type == "group" and Groups then
+            local installed, _, loaded = Groups.GetGroupStats(item.key)
+            local primaryInfo = Groups.GetPrimaryInfo(item.key)
+            local primaryEnabled, primaryLoaded = PrimaryState(primaryInfo)
+            item.installed = installed
+            item.enabled = primaryEnabled
+            item.enabledCount = primaryEnabled and 1 or 0
+            item.loaded = primaryLoaded
+            item.loadedCount = loaded
+        elseif item.type == "singleBundle" and item.source then
+            local primary = item.source
+            local primaryEnabled, primaryLoaded = PrimaryState(primary)
+            item.enabled = primaryEnabled
+            item.enabledCount = primaryEnabled and 1 or 0
+            item.loaded = primaryLoaded
+            item.loadedCount = primaryLoaded and 1 or 0
+            item.loadable, item.reason, item.lod = primary.loadable, primary.reason, primary.lod
+        end
+    end
+    -- Bundles filtered out of the current category still need current state for
+    -- the next filter/detail pass.
+    for _, item in ipairs(QFXAM.Cache.singleBundles or {}) do
+        local primary = item.source
+        if primary then
+            local primaryEnabled, primaryLoaded = PrimaryState(primary)
+            item.enabled = primaryEnabled
+            item.enabledCount = primaryEnabled and 1 or 0
+            item.loaded = primaryLoaded
+            item.loadedCount = primaryLoaded and 1 or 0
+            item.loadable, item.reason, item.lod = primary.loadable, primary.reason, primary.lod
         end
     end
 end

@@ -12,6 +12,9 @@ local UI = M.UI
 local activeRows, rowPool = {}, {}
 local layoutItems = {}
 local layoutPool = {}
+local layoutItemCount, layoutMessageCount = 0, 0
+local layoutFirstMessage, layoutLastMessage, layoutLastDate, layoutLastDividerText
+local layoutFont, layoutFontSize, layoutFontFlags
 -- UI-only data must never be serialized with message history at logout.
 local messageCache = setmetatable({}, { __mode = "k" })
 local layoutTotalHeight, layoutWidth = 0, 0
@@ -434,36 +437,95 @@ local function MeasureRow(kind, payload, width)
     return height
 end
 
-local function BuildLayout(width)
-    local count = 0
-    local function AddItem(kind, message, text, top, height)
+local function GetMessageFontSignature()
+    local text = EnsureMeasureText()
+    if not text then return nil end
+    ApplyTextFont(text, false)
+    local font, size, flags = text:GetFont()
+    return font, size, flags
+end
+
+local function ResetLayoutState()
+    for _, item in ipairs(layoutItems) do item.message, item.text = nil, nil end
+    wipe(layoutItems)
+    renderedRevision = nil
+    layoutItemCount, layoutMessageCount = 0, 0
+    layoutFirstMessage, layoutLastMessage, layoutLastDate, layoutLastDividerText = nil, nil, nil, nil
+    layoutFont, layoutFontSize, layoutFontFlags = nil, nil, nil
+    layoutTotalHeight, layoutWidth = 0, 0
+end
+
+local function BuildLayout(width, startIndex)
+    local messages = Data().messages
+    local append = startIndex ~= nil and layoutItemCount > 0
+    local count = append and layoutItemCount or 0
+    local totalHeight = append and layoutTotalHeight or 0
+    local lastDate = append and layoutLastDate or nil
+    local lastDividerText = append and layoutLastDividerText or nil
+    local addedDivider = false
+    local function AddItemForMessage(kind, message, text, height)
         count = count + 1
         local item = layoutPool[count]
         if not item then item = {}; layoutPool[count] = item end
-        item.kind, item.message, item.text, item.top, item.height = kind, message, text, top, height
+        item.kind, item.message, item.text, item.top, item.height = kind, message, text, totalHeight, height
         layoutItems[count] = item
     end
-    layoutWidth = width
-    local totalHeight, lastDate = 0, nil
-    for _, message in ipairs(Data().messages) do
+
+    -- A nil startIndex is a full build (open, resize, settings or trim/clear).
+    -- A valid startIndex keeps the already measured rows and only appends the
+    -- new tail, including a divider only when its calendar date changes.
+    for index = startIndex or 1, #messages do
+        local message = messages[index]
         local cache = CachedMessage(message)
         local dateKey = cache.dateKey
         if dateKey ~= lastDate then
             lastDate = dateKey
             local dividerText = cache.divider
             local dividerHeight = MeasureRow("divider", dividerText, width)
-            AddItem("divider", nil, dividerText, totalHeight, dividerHeight)
+            AddItemForMessage("divider", nil, dividerText, dividerHeight)
             totalHeight = totalHeight + dividerHeight
+            lastDividerText = dividerText
+            addedDivider = true
         end
         local messageHeight = MeasureRow("message", message, width)
-        AddItem("message", message, nil, totalHeight, messageHeight)
+        AddItemForMessage("message", message, nil, messageHeight)
         totalHeight = totalHeight + messageHeight
     end
+    if append and not addedDivider and lastDividerText then
+        -- Dividers are intentionally uncached. Keep the boundary measurement
+        -- fresh without touching any of the stable message rows.
+        MeasureRow("divider", lastDividerText, width)
+    end
+
     for index = #layoutItems, count + 1, -1 do
         layoutItems[index].message, layoutItems[index].text = nil, nil
         layoutItems[index] = nil
     end
+    layoutWidth = width
     layoutTotalHeight = totalHeight
+    layoutItemCount = count
+    layoutMessageCount = #messages
+    layoutFirstMessage = messages[1]
+    layoutLastMessage = messages[#messages]
+    layoutLastDate = lastDate
+    layoutLastDividerText = lastDividerText
+    layoutFont, layoutFontSize, layoutFontFlags = GetMessageFontSignature()
+    layoutRevision = layoutRevision + 1
+end
+
+local function CanReuseLayoutTail(width, messages)
+    if layoutWidth ~= width or layoutItemCount ~= #layoutItems then return false end
+    if layoutMessageCount > #messages then return false end
+    if layoutMessageCount == 0 then return #layoutItems == 0 end
+    if messages[1] ~= layoutFirstMessage or messages[layoutMessageCount] ~= layoutLastMessage then return false end
+    local lastItem = layoutItems[layoutItemCount]
+    if not lastItem or lastItem.kind ~= "message" or lastItem.message ~= layoutLastMessage then return false end
+    local font, size, flags = GetMessageFontSignature()
+    return font == layoutFont and size == layoutFontSize and flags == layoutFontFlags
+end
+
+local function ReuseLayoutTail(width)
+    if layoutLastDividerText then MeasureRow("divider", layoutLastDividerText, width) end
     layoutRevision = layoutRevision + 1
 end
 
@@ -519,7 +581,16 @@ function UI.RefreshWindow(scrollBottom)
     if not frame or not frame:IsShown() or not scroll or not child then return end
     UI.ApplyWindowStyle()
     local width = math.max((scroll:GetWidth() or 0) - 4, 360)
-    BuildLayout(width)
+    local messages = Data().messages
+    if scrollBottom ~= false and CanReuseLayoutTail(width, messages) then
+        if layoutMessageCount < #messages then
+            BuildLayout(width, layoutMessageCount + 1)
+        else
+            ReuseLayoutTail(width)
+        end
+    else
+        BuildLayout(width)
+    end
     UI.emptyText:SetShown(#layoutItems == 0)
     updatingScroll = true
     child:SetSize(width, math.max(layoutTotalHeight, scroll:GetHeight() or 320))
@@ -798,10 +869,7 @@ local function CreateListFrame()
         frame:SetScript("OnUpdate", nil)
         autoCloseElapsed = 0
         ReleaseRows()
-        for _, item in ipairs(layoutItems) do item.message, item.text = nil, nil end
-        wipe(layoutItems)
-        renderedRevision = nil
-        layoutTotalHeight, layoutWidth = 0, 0
+        ResetLayoutState()
         if UI.windowLockMenu then UI.windowLockMenu:Hide() end
     end)
     frame:SetScript("OnSizeChanged", function(self, width, height)
@@ -904,10 +972,7 @@ function UI.Shutdown()
         UI.listFrame:Hide()
     end
     ReleaseRows()
-    for _, item in ipairs(layoutItems) do item.message, item.text = nil, nil end
-    wipe(layoutItems)
-    renderedRevision = nil
-    layoutTotalHeight, layoutWidth = 0, 0
+    ResetLayoutState()
     if UI.windowLockMenu then UI.windowLockMenu:Hide() end
     if GameTooltip then GameTooltip:Hide() end
 end

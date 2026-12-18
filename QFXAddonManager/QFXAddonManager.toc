@@ -6,10 +6,11 @@
 ## Notes-zhCN: 使用轻量 QFX 风格控制台管理已安装插件。
 ## Notes-zhTW: 使用輕量 QFX 風格控制台管理已安裝插件。
 ## Author: Qunfeixuan
-## Version: 1.6.0
+## Version: 1.6.1
 ## X-Curse-Project-ID: 1773703
 ## X-Website: https://github.com/zhufei1000/QFXAddonManager
 ## SavedVariables: QFXAddonManagerDB, QFXAddonManagerToolboxDB, QFXToolBoxDB
+## SavedVariablesPerCharacter: QFXAddonManagerCharacterDB
 ## LoadSavedVariablesFirst: 1
 ## IconTexture: Interface\AddOns\QFXAddonManager\Media\addon-fei.blp
 ## OptionalDeps: QFXWidgets, LibStub, LibDataBroker-1.1, LibDBIcon-1.0, Masque

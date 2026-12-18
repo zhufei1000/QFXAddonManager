@@ -112,10 +112,6 @@ function Service:NormalizeSpeed(speed)
     return math.max(0.5, math.min(3.0, speed))
 end
 
-function Service:SpeedToFrequency(speed)
-    return BASE_FREQUENCY * self:NormalizeSpeed(speed)
-end
-
 -------------------------------------------------------------------------------
 --  Style dispatch
 --  "pixel"    LibCustomGlow Pixel Glow  - Lua OnUpdate ticks; freezes into a

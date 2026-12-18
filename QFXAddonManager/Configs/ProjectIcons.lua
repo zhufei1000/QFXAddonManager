@@ -6,6 +6,7 @@ local root = [[Interface\AddOns\QFXAddonManager\Media\ProjectIcons\]]
 local icons = {
     ["LibSharedMedia-3.0"] = "curseforge-flame",
     HandyNotes = "handynotes",
+    QFXGearBrief = "inspect-for-ellesmereui",
     InspectForEllesmereUI = "inspect-for-ellesmereui",
     PetStatusAlert = "petstatusalert",
     QFXSystemBar = "qfxsystembar.tga",

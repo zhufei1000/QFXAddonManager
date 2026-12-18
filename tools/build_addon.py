@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MANAGER_PACKAGES = {"QFXAddonManager", "QFXAddonManager_Config", "QFXAddonManager_Toolbox_Daily",
                     "QFXAddonManager_Toolbox_Combat", "QFXAddonManager_Toolbox_ChatBar",
                     "QFXAddonManager_Libraries_GlowFallback"}
+SHARED_MEDIA_PACKAGES = {"QFX_SharedMedia"}
+RUNTIME_PACKAGES = tuple(sorted(MANAGER_PACKAGES | SHARED_MEDIA_PACKAGES))
 
 
 def excluded(path):
@@ -23,7 +25,7 @@ def excluded(path):
 
 
 def folders():
-    packages = {path.name: path for path in ROOT.glob("QFXAddonManager*") if path.is_dir()}
+    packages = {name: ROOT / name for name in MANAGER_PACKAGES if (ROOT / name).is_dir()}
     assert set(packages) == MANAGER_PACKAGES, "Manager distribution must contain the main addon and exactly five companions"
     packages["QFX_SharedMedia"] = ROOT / "QFX_SharedMedia"
     assert (packages["QFX_SharedMedia"] / "Media").is_dir(), "Shared media assets missing"

@@ -18,16 +18,18 @@ local function L(key)
     return ns.L and ns.L(key) or key
 end
 
+local IsSecretValue = ns.Compat.IsSecretValue
+
 local function ReadTargetMarkerIndex()
     if type(UnitExists) ~= "function" then return nil, false end
     local existsOK, exists = pcall(UnitExists, "target")
-    if not existsOK or (type(issecretvalue) == "function" and issecretvalue(exists)) then
+    if not existsOK or IsSecretValue(exists) then
         return nil, false
     end
     if not exists then return nil, true end
     if type(GetRaidTargetIndex) ~= "function" then return nil, false end
     local ok, marker = pcall(GetRaidTargetIndex, "target")
-    if not ok or (type(issecretvalue) == "function" and issecretvalue(marker)) then
+    if not ok or IsSecretValue(marker) then
         return nil, false
     end
     return marker, true
@@ -201,20 +203,6 @@ function RM.ApplyMarkerSecureAttributes(db)
     end
     if active then return RM.ValidateMarkerSecureAttributes() end
     return true
-end
-
-function RM.RequestSecureRefresh(db)
-    if InCombat() then
-        RM.pendingSecureRefresh = true
-        return false
-    end
-    return RM.ApplyMarkerSecureAttributes(db or RM.db or ns.GetModuleDB(RM.KEY))
-end
-
-function RM.ApplyPendingSecureRefresh(db)
-    if InCombat() then return false end
-    if not RM.pendingSecureRefresh then return true end
-    return RM.ApplyMarkerSecureAttributes(db or RM.db or ns.GetModuleDB(RM.KEY))
 end
 
 end)

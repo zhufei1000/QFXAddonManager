@@ -317,14 +317,6 @@ ns.ModuleDefaults = {
         borderColor = { r = 0, g = 0, b = 0, a = 1 },
     },
 
-    minimap_button = {
-        -- Always on: the launcher is the guaranteed in-game entry to the
-        -- settings panel and has no user-facing off switch.
-        enabled = true,
-        show = true,
-        minimap = { hide = false, minimapPos = 225, lock = false },
-    },
-
     self_marker = {
         enabled = false,
         version = 5,
@@ -534,16 +526,6 @@ end
 
 ns.defaults = {
     schemaVersion = 10,
-    locked = true,
-    scale = 1,
-    uiLanguage = "AUTO",
-    minimap = { show = false },
-    panel = {
-        point = "CENTER",
-        relPoint = "CENTER",
-        x = 0,
-        y = 0,
-    },
     modules = {},
 }
 

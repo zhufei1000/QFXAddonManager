@@ -482,7 +482,7 @@ local function IsWorldMarkerActive(index)
     -- 12.x hands back a secret boolean for the world marker state while the
     -- raid marker system is restricted; comparing it would fault. Treat an
     -- unreadable state as inactive instead of inspecting it.
-    if type(issecretvalue) == "function" and issecretvalue(active) then return false end
+    if ns.Compat.IsSecretValue(active) then return false end
     return active == true
 end
 
@@ -605,10 +605,6 @@ function RM.CancelVisualRefresh()
     RM.visualNeedsRefreshOnReveal = false
     local dirty = EnsureVisualDirty()
     dirty.target, dirty.world, dirty.permission, dirty.utility = false, false, false, false
-end
-
-function RM.RefreshVisualState()
-    RM.RequestVisualRefresh("all")
 end
 
 end)

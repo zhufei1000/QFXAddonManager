@@ -54,12 +54,6 @@ function U.GetModuleDB(key)
     return ns.db.modules[key]
 end
 
-function U.EnsureTable(parent, key)
-    if type(parent) ~= "table" then return {} end
-    if type(parent[key]) ~= "table" then parent[key] = {} end
-    return parent[key]
-end
-
 function U.Trim(value)
     value = tostring(value or "")
     value = value:gsub("^%s+", "")
@@ -75,16 +69,6 @@ function U.ClampNumber(value, fallback, minValue, maxValue, integer)
     if maxValue ~= nil and value > maxValue then value = maxValue end
     if integer then value = math.floor(value + 0.5) end
     return value
-end
-
-function U.Clamp01(value, fallback)
-    return U.ClampNumber(value, fallback or 0, 0, 1)
-end
-
-function U.GetClientLocale()
-    local loc = IsFunction(_G.GetLocale) and _G.GetLocale() or "enUS"
-    if loc == "zhCN" or loc == "zhTW" then return loc end
-    return "enUS"
 end
 
 function U.After(delay, callback)

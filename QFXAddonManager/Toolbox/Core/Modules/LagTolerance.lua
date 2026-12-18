@@ -17,7 +17,11 @@ local function L(key)
 end
 
 local function IsSecretValue(value)
-    return type(issecretvalue) == "function" and issecretvalue(value) or false
+    local compat = ns.Compat
+    if compat and type(compat.IsSecretValue) == "function" then
+        return compat.IsSecretValue(value) == true
+    end
+    return false
 end
 
 local function Clamp(value, fallback)

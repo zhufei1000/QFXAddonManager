@@ -54,7 +54,7 @@ function ns.RegisterModule(key, info)
             ns.MergeDefaults(ns.defaults.modules[key], ns.CopyTable(moduleDefaults))
         end
         if ns.defaults.modules[key].enabled == nil then
-            ns.defaults.modules[key].enabled = (key ~= "pet_status_alert")
+            ns.defaults.modules[key].enabled = true
         end
         -- A LoadOnDemand child commonly replaces its parent stub while using
         -- the same centralized defaults table. Keep that cache entry; only a
@@ -97,7 +97,7 @@ function ns.GetModuleSettings(key)
         ns.MergeDefaults(ns.db.modules[key], defaults)
         moduleDefaultsApplied[key] = defaults
     end
-    if ns.db.modules[key].enabled == nil then ns.db.modules[key].enabled = (key ~= "pet_status_alert") end
+    if ns.db.modules[key].enabled == nil then ns.db.modules[key].enabled = true end
     return ns.db.modules[key]
 end
 
@@ -457,7 +457,7 @@ function ns.SetModuleEnabled(key, enabled)
         manager.SyncGlobalModeExclusions({ type = "toolboxFeature", key = key }, db.enabled)
     end
 
-    if not ns.Builtin and oldEnabled and not db.enabled and (key == "chat_bar" or key == "pet_status_alert" or key == "whisper_history") then
+    if not ns.Builtin and oldEnabled and not db.enabled and (key == "chat_bar" or key == "whisper_history") then
         local info = ns.modules[key] or before
         local title = L((info and info.titleKey) or key)
         Print(string.format(L("%s disabled. The feature stopped immediately; reload the UI so this child addon will not be loaded next time."), title))
@@ -611,21 +611,6 @@ function ns.ApplyAllModules(complete)
     end
 end
 
-function ns.SetLocked(locked)
-    ns.db.locked = locked and true or false
-    for _, key in ipairs(ns.moduleOrder) do
-        local info = ns.modules[key]
-        if info and info.SetLocked then
-            pcall(info.SetLocked, info, ns.db.locked)
-        end
-    end
-    if ns.RequestConfigRefresh then
-        ns.RequestConfigRefresh("lock-state")
-    elseif ns.RefreshConfig then
-        ns.RefreshConfig()
-    end
-end
-
 function ns.ResetAllSettings()
     local persistentGlobalData = type(QFXAddonManagerToolboxDB) == "table" and QFXAddonManagerToolboxDB.globalData or nil
     QFXAddonManagerToolboxDB = ns.CopyTable(ns.defaults)
@@ -764,8 +749,7 @@ local function ShowFirstSetupFrame()
     local pending, entries = {}, {}
     for _, key in ipairs(ns.moduleOrder or {}) do
         local info = ns.modules[key]
-        -- The minimap launcher is always on, so it is not offered here.
-        if info and key ~= "minimap_button" then
+        if info then
             local moduleKey = key
             pending[moduleKey] = ns.GetModuleSettings(moduleKey).enabled and true or false
             entries[#entries + 1] = {

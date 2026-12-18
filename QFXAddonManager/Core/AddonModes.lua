@@ -1,6 +1,38 @@
 local _, QFXAM = ...
 local API, L = QFXAM.API, QFXAM.L
 
+local function PlayerCharacterID()
+    if API.GetPlayerCharacterID then return API.GetPlayerCharacterID() end
+    if type(UnitGUID) == "function" then
+        local ok, guid = pcall(UnitGUID, "player")
+        if ok and type(guid) == "string" and guid ~= "" then return guid end
+    end
+    if type(UnitName) == "function" then
+        local ok, name = pcall(UnitName, "player")
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return nil
+end
+
+-- Mode application is always about the current character's effective state.
+-- Never infer it from the account aggregate: Some can mean another character
+-- is enabled while this one is disabled (or the reverse).
+local function ReadPlayerEnabled(name, character)
+    if API.GetPlayerAddOnEnableState then return API.GetPlayerAddOnEnableState(name, character) end
+    local reader = API.ReadAddOnEnableState
+    local state
+    if reader then state = reader(name, character) else state = API.GetAddOnEnableState(name, character) end
+    if state == 2 then return true, 2 end
+    if state == 0 then return false, 0 end
+    return nil, state
+end
+
+local function WritePlayerEnabled(name, enabled, character)
+    if API.SetAddOnEnabledForPlayer then return API.SetAddOnEnabledForPlayer(name, enabled, character) end
+    if enabled then return API.EnableAddOn(name, character) end
+    return API.DisableAddOn(name, character)
+end
+
 -- Forever has no Mythic+ season. Keep the internal mode key and its saved
 -- exclusion list, but present it as the dungeon mode on that client.
 if QFXAM.IsForever and QFXAM.IsForever() then
@@ -45,13 +77,23 @@ function QFXAM.RestoreToolboxMode()
         modes.toolboxManual, modes.toolboxEnablement = {}, nil
     end
     modes.toolboxSource = source
+    -- Module settings are shared. Capture the original switches once, before
+    -- the first character projects a temporary mode into the runtime DB.
+    local seeds = QFXAM.db.toolboxInitialSwitches
+    if type(seeds) ~= "table" or seeds.source ~= source then
+        seeds = { source = source }
+        QFXAM.db.toolboxInitialSwitches = seeds
+    end
     local targets = {}
     for _, key in ipairs(toolbox.GetModeKeys()) do
-        local current = (toolbox.IsManuallyEnabled or toolbox.IsEnabled)(key)
-        if type(modes.toolboxManual[key]) ~= "boolean" then modes.toolboxManual[key] = current end
+        if type(seeds[key]) ~= "boolean" then
+            seeds[key] = (toolbox.IsManuallyEnabled or toolbox.IsEnabled)(key)
+        end
+        if type(modes.toolboxManual[key]) ~= "boolean" then modes.toolboxManual[key] = seeds[key] end
         local target
         if modes.active == "global" then target = modes.toolboxManual[key]
         elseif type(modes.toolboxEnablement) == "table" then target = modes.toolboxEnablement[key] end
+        if type(target) ~= "boolean" then target = modes.toolboxManual[key] end
         if type(target) == "boolean" then targets[key] = target end
     end
     toolbox.StoreModeEnablement(targets)
@@ -309,6 +351,8 @@ function QFXAM.ApplyAddonMode(mode)
     local installed, ordered, protected, children = Inventory()
     local suppressed = Suppressed(mode, settings, installed, protected, children)
     local saved, baseline, before, changed, targets = QFXAM.db.addonEnablement, {}, {}, {}, {}
+    local character = PlayerCharacterID()
+    if API.GetPlayerCharacterID and not character then return false end
     local toolbox = QFXAM.Toolbox
     local toolboxBaseline, toolboxTargets = {}, {}
     for _, key in ipairs(toolbox and toolbox.GetModeKeys and toolbox.GetModeKeys() or {}) do
@@ -321,8 +365,16 @@ function QFXAM.ApplyAddonMode(mode)
     for _, name in ipairs(ordered) do
         if not protected[name] and not children[name]
             and not (QFXAM.IsLegacyToolboxAddon and QFXAM.IsLegacyToolboxAddon(name)) then
-            local state = API.GetAddOnEnableState(name)
-            before[name] = state > 0
+            local enabled, state = ReadPlayerEnabled(name, character)
+            if enabled == nil then
+                for _, rollback in ipairs(changed) do
+                    WritePlayerEnabled(rollback, before[rollback], character)
+                end
+                API.SaveAddOns()
+                QFXAM.Print(string.format(L.MODE_APPLY_FAILED or "%s", name))
+                return false
+            end
+            before[name] = enabled
             baseline[name] = saved[name]
             if type(baseline[name]) ~= "boolean" then baseline[name] = before[name] end
             local desired
@@ -332,10 +384,10 @@ function QFXAM.ApplyAddonMode(mode)
             if QFXAM.GetClassAddonTarget then desired = QFXAM.GetClassAddonTarget(name, desired) end
             if desired ~= before[name] then
                 changed[#changed + 1] = name
-                if desired then API.EnableAddOn(name) else API.DisableAddOn(name) end
-                if (API.GetAddOnEnableState(name) > 0) ~= desired then
+                WritePlayerEnabled(name, desired, character)
+                if ReadPlayerEnabled(name, character) ~= desired then
                     for _, rollback in ipairs(changed) do
-                        if before[rollback] then API.EnableAddOn(rollback) else API.DisableAddOn(rollback) end
+                        WritePlayerEnabled(rollback, before[rollback], character)
                     end
                     API.SaveAddOns()
                     QFXAM.Print(string.format(L.MODE_APPLY_FAILED, name))

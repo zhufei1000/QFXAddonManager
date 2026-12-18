@@ -223,26 +223,36 @@ local function UpdateEvents(db)
 end
 
 local function InstallHooks()
-    if mod.hooksInstalled then return end
-    mod.hooksInstalled = true
-
     if not mod.eventFrame then
         mod.eventFrame = CreateFrame("Frame")
         mod.eventFrame:SetScript("OnEvent", OnEvent)
     end
 
-    if CinematicFrame and CinematicFrame.HookScript then
+    if not mod.cinematicHookInstalled and CinematicFrame and CinematicFrame.HookScript then
+        mod.cinematicHookInstalled = true
         CinematicFrame:HookScript("OnShow", function()
             HandleCinematicFrame()
         end)
     end
 
-    if type(_G.MovieFrame_PlayMovie) == "function" and not mod.movieHookInstalled then
-        mod.movieHookInstalled = true
-        mod.originalMovieFramePlayMovie = _G.MovieFrame_PlayMovie
-        _G.MovieFrame_PlayMovie = function(...)
-            return HandleMovieBeforePlay(...)
+    local currentMoviePlay = rawget(_G, "MovieFrame_PlayMovie")
+    if type(currentMoviePlay) == "function"
+        and not (mod.movieHookInstalled and mod.movieHookWrapper == currentMoviePlay)
+    then
+        local original = currentMoviePlay
+        local wrapper
+        wrapper = function(...)
+            if mod.movieHookInstalled and mod.movieHookWrapper == wrapper then
+                return HandleMovieBeforePlay(...)
+            end
+            -- A caller may have cached the wrapper before the module was
+            -- disabled. It then simply becomes a transparent forwarding shim.
+            return original(...)
         end
+        mod.originalMovieFramePlayMovie = original
+        mod.movieHookWrapper = wrapper
+        mod.movieHookInstalled = true
+        rawset(_G, "MovieFrame_PlayMovie", wrapper)
     end
 
     if TalkingHeadFrame and type(hooksecurefunc) == "function" and not mod.talkingHeadHookInstalled then
@@ -253,8 +263,20 @@ local function InstallHooks()
     end
 end
 
+local function UninstallMovieHook()
+    local wrapper, original = mod.movieHookWrapper, mod.originalMovieFramePlayMovie
+    mod.movieHookInstalled = false
+    mod.movieHookWrapper = nil
+    mod.originalMovieFramePlayMovie = nil
+    -- Only undo our own replacement. If another addon installed a newer
+    -- implementation, leave that function in place; cached calls into our
+    -- wrapper still fall through to the original captured above.
+    if wrapper and rawget(_G, "MovieFrame_PlayMovie") == wrapper and type(original) == "function" then
+        rawset(_G, "MovieFrame_PlayMovie", original)
+    end
+end
+
 function mod:OnInitialize(db)
-    InstallHooks()
     UpdateEvents(db)
 end
 
@@ -264,12 +286,17 @@ function mod:OnEnable(db)
 end
 
 function mod:OnDisable(db)
-    UpdateEvents(db)
+    UpdateEvents(nil)
+    UninstallMovieHook()
 end
 
 function mod:ApplySettings(db)
-    InstallHooks()
     UpdateEvents(db)
+    if not db or not db.enabled then
+        UninstallMovieHook()
+        return
+    end
+    InstallHooks()
 end
 
 local function EnabledRule(db, ui)

@@ -32,6 +32,8 @@ local function L(key)
     return ns.L and ns.L(key) or key
 end
 
+local IsSecretValue = ns.Compat.IsSecretValue
+
 local function InCombat()
     return type(InCombatLockdown) == "function" and InCombatLockdown()
 end
@@ -107,7 +109,7 @@ local function TryBooleanCall(func, ...)
     if type(func) ~= "function" then return nil, "missing" end
     local ok, value = pcall(func, ...)
     if not ok then return nil, "error" end
-    if type(issecretvalue) == "function" and issecretvalue(value) then return nil, "secret" end
+    if IsSecretValue(value) then return nil, "secret" end
     return value and true or false, nil
 end
 
@@ -144,7 +146,7 @@ local function ReadTargetMarkerIndex(hasTarget)
     if hasTarget == false then return nil, true end
     if type(GetRaidTargetIndex) ~= "function" then return nil, false end
     local ok, marker = pcall(GetRaidTargetIndex, "target")
-    if not ok or (type(issecretvalue) == "function" and issecretvalue(marker)) then return nil, false end
+    if not ok or IsSecretValue(marker) then return nil, false end
     return marker, true
 end
 
@@ -169,25 +171,8 @@ function RM.GetTargetMarkerAvailability()
     return state
 end
 
-local function GetCachedWorldUsable(state)
-    if state.isGrouped == false or state.restricted == true or state.systemEnabled == false then return false end
-    if state.isRaid == true then return state.raidAuthorized end
-    if state.isGrouped == nil or state.isRaid == nil or state.restricted == nil or state.systemEnabled == nil then
-        return nil
-    end
-    return true
-end
-
 function RM.GetTargetMarkerRestriction()
     return TargetHardRestriction(RM.GetTargetMarkerAvailability())
-end
-
-function RM.CanUseTargetMarker()
-    return RM.GetTargetMarkerRestriction() == nil
-end
-
-function RM.CanUseWorldMarker()
-    return GetCachedWorldUsable(RM.UpdatePermissionSnapshot())
 end
 
 function RM.CanStartCountdown()
@@ -195,10 +180,6 @@ function RM.CanStartCountdown()
     if state.isGrouped == false or state.restricted == true or state.raidAuthorized == false then return false end
     if state.isGrouped == nil or state.restricted == nil or state.raidAuthorized == nil then return nil end
     return true
-end
-
-function RM.CanStartReadyCheck()
-    return RM.CanStartCountdown()
 end
 
 function RM.GetRestrictionReason(action)

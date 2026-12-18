@@ -17,7 +17,11 @@ service.snapshot = service.snapshot or nil
 service.readAt = service.readAt or nil
 
 local function IsSecret(value)
-    return type(issecretvalue) == "function" and issecretvalue(value) or false
+    local compat = ns.Compat
+    if compat and type(compat.IsSecretValue) == "function" then
+        return compat.IsSecretValue(value) == true
+    end
+    return false
 end
 
 local function IsAccessibleNumber(value)
@@ -124,14 +128,6 @@ function service:Release(owner)
     if owner == nil then return end
     self.subscribers[owner] = nil
     if SubscriberCount() == 0 then UnregisterEvent() end
-end
-
-function service:GetSubscriberCount()
-    return SubscriberCount()
-end
-
-function service:IsEventRegistered()
-    return self.registered == true
 end
 
 end)

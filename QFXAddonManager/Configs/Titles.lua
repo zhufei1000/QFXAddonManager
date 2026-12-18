@@ -15,6 +15,7 @@ QFXAM.Titles = {
     ["QFXTalents"] = { cn = "天赋推荐", en = "QFXTalents" },
     ["QfxUI_Installer"] = { cn = "QfxUI 安装器", en = "QfxUI Installer" },
     ["QFXSkillAlerts"] = { cn = "QFX 技能提醒", en = "QFX Skill Alerts" },
+    ["QFXGearBrief"] = { cn = "QFX GearBrief", en = "QFX GearBrief" },
     ["InspectForEllesmereUI"] = { cn = "装等观察", en = "Inspect for EllesmereUI" },
     ["DialogueUI_MoveFrame"] = { cn = "对话窗口移动", en = "DialogueUI MoveFrame" },
     -- 适配的第三方插件

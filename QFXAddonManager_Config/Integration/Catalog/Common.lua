@@ -61,6 +61,8 @@ A.ApplyCatalog({
             "在暴雪天賦介面顯示推薦天賦標記和使用率百分比；關閉後隱藏全部推薦裝飾。",
         },
     } },
+    { name = "QFXGearBrief", category = "equipment", categories = {"ui"}, addons = {"QFXGearBrief"}, presentWith = "QFXGearBrief",
+      options = {{ call = "QFXGearBriefManagerAPI.OpenNativeSettings" }} },
     { name = "InspectForEllesmereUI", category = "equipment", categories = {"ui"}, addons = {"InspectForEllesmereUI"},
       options = {{ call = "InspectForEllesmereUIManagerAPI.OpenNativeSettings" }} },
     { name = "DialogueUI", category = "map", categories = {"ui"}, addons = {"DialogueUI", "DialogueUI_MoveFrame"}, presentWith = "DialogueUI_MoveFrame", children = { DialogueUI_MoveFrame = {category = "map", categories = {"ui"}, adapted = true} } },

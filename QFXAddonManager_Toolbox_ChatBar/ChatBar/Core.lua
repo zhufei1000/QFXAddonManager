@@ -326,15 +326,29 @@ end
 function M.TrimMessages(maxMessages)
     local data = M.GetData()
     maxMessages = math.floor(Clamp(maxMessages, 50, 2000, M.DEFAULT_MAX_MESSAGES))
+    local messages = data.messages
+    local total = #messages
+    local removeCount = total - maxMessages
+    if removeCount <= 0 then return false end
+
     local removedAny, sourceRemoved = false, false
-    while #data.messages > maxMessages do
-        local removed = table.remove(data.messages, 1)
+    local removedUnread = 0
+    local sourceID = tonumber(data.sourceMessageID)
+    for index = 1, removeCount do
+        local removed = messages[index]
         removedAny = true
         if removed and not removed.read then
-            data.unreadCount = math.max(0, (data.unreadCount or 0) - 1)
+            removedUnread = removedUnread + 1
         end
-        if removed and tonumber(removed.id) == tonumber(data.sourceMessageID) then sourceRemoved = true end
+        if removed and sourceID and tonumber(removed.id) == sourceID then sourceRemoved = true end
     end
+    for index = 1, total - removeCount do
+        messages[index] = messages[index + removeCount]
+    end
+    for index = total, total - removeCount + 1, -1 do
+        messages[index] = nil
+    end
+    data.unreadCount = math.max(0, (data.unreadCount or 0) - removedUnread)
     if sourceRemoved then M.RefreshSourceClass() end
     return removedAny
 end

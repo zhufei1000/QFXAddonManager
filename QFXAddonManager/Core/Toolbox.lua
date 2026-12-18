@@ -2,6 +2,34 @@ local _, AM = ...
 local T = {}
 AM.Toolbox = T
 
+local CARD_ICON_ROOT = [[Interface\AddOns\QFXAddonManager\Media\ToolboxIcons\]]
+local DEFAULT_CARD_ICON = [[Interface\AddOns\QFXAddonManager\Media\addon-fei.blp]]
+
+-- Ordinary toolbox cards use their own transparent artwork. Summary-only
+-- modules and any future card without artwork keep the bundled Fei icon.
+T.CardIcons = {
+    mythic_plus_tools = CARD_ICON_ROOT .. "mythic_plus_tools.blp",
+    mythic_plus_keystone_list = CARD_ICON_ROOT .. "mythic_plus_keystone_list.blp",
+    gcd_history = CARD_ICON_ROOT .. "gcd_history.blp",
+    range_to_target = CARD_ICON_ROOT .. "range_to_target.blp",
+    cast_target_alert = CARD_ICON_ROOT .. "cast_target_alert.blp",
+    raid_marker_panel = CARD_ICON_ROOT .. "raid_marker_panel.blp",
+    player_death_alert = CARD_ICON_ROOT .. "player_death_alert.blp",
+    self_marker = CARD_ICON_ROOT .. "self_marker.blp",
+    player_stats = CARD_ICON_ROOT .. "player_stats.blp",
+    chat_bar = CARD_ICON_ROOT .. "chat_bar.blp",
+    whisper_history = CARD_ICON_ROOT .. "whisper_history.blp",
+    auto_merchant = CARD_ICON_ROOT .. "auto_merchant.blp",
+    auto_tank_misdirection = CARD_ICON_ROOT .. "auto_tank_misdirection.blp",
+    auto_skip_quiet_dialogs = CARD_ICON_ROOT .. "auto_skip_quiet_dialogs.blp",
+    damage_meter_reset = CARD_ICON_ROOT .. "damage_meter_reset.blp",
+    auto_quest = CARD_ICON_ROOT .. "auto_quest.blp",
+}
+
+function T.GetCardIcon(key)
+    return T.CardIcons[key] or DEFAULT_CARD_ICON
+end
+
 function T.GetNamespace()
     return AM.ToolboxRuntime and AM.ToolboxRuntime.ns
 end
@@ -177,7 +205,7 @@ function T.BuildDisplay(needle, category)
                 if not item then
                     item = { type = "toolboxFeature", key = key, name = key,
                         category = "toolbox", builtin = true,
-                        icon = [[Interface\AddOns\QFXAddonManager\Media\addon-fei.blp]] }
+                        icon = T.GetCardIcon(key) }
                     displayEntries[key] = item
                 end
                 local keywords = AM.GetSearchKeywords(item)
@@ -260,7 +288,9 @@ function T.SetEnabled(key, on)
     local W = rawget(_G, "QFXWidgets")
     if W and W.InCombatLocked and W:InCombatLocked() then return end
     ns.SetModuleEnabled(key, on)
-    if AM.UI and AM.UI.Refresh then AM.UI.Refresh() end
+    -- Display entries are stable objects repainted by list/detail rendering;
+    -- avoid rebuilding that model for a single module power change.
+    if AM.UI and AM.UI.Refresh then AM.UI.Refresh(true, "cards") end
 end
 
 function AM.API.OpenToolbox(key)

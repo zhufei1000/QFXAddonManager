@@ -26,14 +26,7 @@ local function ClampNumber(value, fallback)
 end
 
 -- 12.x 下尽量把外部 API 返回值在 pcall 内转成普通 number，避免异常值把面板刷新链路打断。
-local function IsSecretValue(value)
-    if ns.Compat and ns.Compat.IsSecretValue then
-        return ns.Compat.IsSecretValue(value)
-    end
-    if type(_G.issecretvalue) ~= "function" then return false end
-    local ok, secret = pcall(_G.issecretvalue, value)
-    return ok and secret and true or false
-end
+local IsSecretValue = ns.Compat.IsSecretValue
 
 local SafeNumber = ns.Compat.SafeNumber
 
@@ -586,6 +579,10 @@ local function UpdateWeeklyPanelStats()
 end
 
 local function UpdateWeeklyPanelVisibility()
+    if not mod.enabled then
+        if mod.weeklyPanel then mod.weeklyPanel:Hide() end
+        return
+    end
     if ShouldShowWeeklyPanel() then
         local panel = CreateWeeklyPanel()
         panel:Show()
@@ -597,6 +594,7 @@ local function UpdateWeeklyPanelVisibility()
 end
 
 local function ScheduleWeeklyPanelUpdate(delay)
+    if not mod.enabled then return end
     if weeklyPanelScheduled then return end
     -- PVE/挑战界面没有打开时不创建无意义的延迟刷新；已有面板时仍允许隐藏/更新。
     if not mod.weeklyPanel and (not PVEFrame or not PVEFrame.IsShown or not PVEFrame:IsShown()) then return end
@@ -604,6 +602,7 @@ local function ScheduleWeeklyPanelUpdate(delay)
     weeklyPanelScheduled = true
     C_Timer.After(delay or 0.05, function()
         weeklyPanelScheduled = false
+        if not mod.enabled then return end
         UpdateWeeklyPanelVisibility()
     end)
 end
@@ -612,17 +611,14 @@ local lastUpdate = 0
 local scheduled = false
 
 local function UpdateChallenges(force)
+    if not mod.enabled then return end
     local now = GetTime and GetTime() or 0
     if not force and now - lastUpdate < 0.10 then return end
     lastUpdate = now
 
     local db = ns.GetModuleDB(KEY)
     if not ChallengesFrame or not ChallengesFrame.DungeonIcons then return end
-
-    if not db.enabled then
-        for _, icon in next, ChallengesFrame.DungeonIcons do HideIconOverlays(icon) end
-        return
-    end
+    if not db or not db.enabled then return end
 
     local rating = BuildRatingLookup()
     for _, icon in next, ChallengesFrame.DungeonIcons do
@@ -631,17 +627,19 @@ local function UpdateChallenges(force)
 end
 
 local function ScheduleUpdate(delay)
+    if not mod.enabled then return end
     if scheduled then return end
     if not ChallengesFrame or not ChallengesFrame.DungeonIcons then return end
     scheduled = true
     C_Timer.After(delay or 0.05, function()
         scheduled = false
+        if not mod.enabled then return end
         UpdateChallenges(true)
     end)
 end
 
 local function HookChallenges()
-    if not ChallengesFrame then return end
+    if not mod.enabled or not ChallengesFrame then return end
     if not ChallengesFrame.__QFXT_MPLUS_HOOKED then
         ChallengesFrame.__QFXT_MPLUS_HOOKED = true
         if type(ChallengesFrame.Update) == "function" and hooksecurefunc then
@@ -687,6 +685,7 @@ local function HookPVEFrameOpen()
 
     if PVEFrame then
         PVEFrame:HookScript("OnShow", function()
+            if not mod.enabled then return end
             LoadOrHookChallengeUI(true)
             ScheduleUpdate(0.03)
             ScheduleWeeklyPanelUpdate(0.05)
@@ -697,6 +696,7 @@ local function HookPVEFrameOpen()
     end
     if type(_G.PVEFrame_ShowFrame) == "function" and hooksecurefunc then
         hooksecurefunc("PVEFrame_ShowFrame", function(frameType)
+            if not mod.enabled then return end
             if frameType == "ChallengesFrame" then
                 LoadOrHookChallengeUI(true)
                 ScheduleUpdate(0.03)
@@ -773,6 +773,7 @@ function mod:OnInitialize(db)
 end
 
 function mod:OnEnable(db)
+    mod.enabled = true
     RegisterEvents()
     HookPVEFrameOpen()
     -- 不在登录/主城空闲时强制加载 Blizzard_ChallengesUI；等玩家打开 PVE/大秘境界面再加载。
@@ -782,6 +783,8 @@ function mod:OnEnable(db)
 end
 
 function mod:OnDisable(db)
+    local wasEnabled = mod.enabled
+    mod.enabled = false
     if mod.eventsRegistered then
         mod.eventsRegistered = false
         if ns.UnregisterModuleEvents then
@@ -792,7 +795,7 @@ function mod:OnDisable(db)
             end
         end
     end
-    if ChallengesFrame and ChallengesFrame.DungeonIcons then
+    if wasEnabled and ChallengesFrame and ChallengesFrame.DungeonIcons then
         for _, icon in next, ChallengesFrame.DungeonIcons do HideIconOverlays(icon) end
     end
     if mod.weeklyPanel then mod.weeklyPanel:Hide() end
@@ -800,6 +803,7 @@ end
 
 function mod:ApplySettings(db)
     if db.enabled then
+        mod.enabled = true
         RegisterEvents()
         LoadOrHookChallengeUI(false)
         ScheduleUpdate(0.01)

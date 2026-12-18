@@ -747,7 +747,7 @@ local buttonCache = { native = {}, custom = {} }
 local registeredFilter = false
 local countdownState = { active = false, seconds = nil, handle = nil }
 local copyFrame
-local editBoxState = { hooked = {}, originals = {} }
+local editBoxState = { hooked = {}, originals = {}, anchored = {}, enabled = false }
 local AnchorActiveEditBoxes
 local RestoreAllEditBoxes
 
@@ -1918,15 +1918,19 @@ local function CaptureEditBoxOriginal(editBox)
 end
 
 local function RestoreOneEditBox(editBox)
-    if not editBox then return end
+    if not editBox or not editBoxState.anchored[editBox] then return end
     local info = editBoxState.originals[editBox]
-    if not info then return end
+    if not info then
+        editBoxState.anchored[editBox] = nil
+        return
+    end
     SafeCall(editBox.ClearAllPoints, editBox)
     for _, pointInfo in ipairs(info.points or {}) do
         SafeCall(editBox.SetPoint, editBox, pointInfo[1], pointInfo[2], pointInfo[3], pointInfo[4], pointInfo[5])
     end
     if info.width then SafeCall(editBox.SetWidth, editBox, info.width) end
     if info.height then SafeCall(editBox.SetHeight, editBox, info.height) end
+    editBoxState.anchored[editBox] = nil
 end
 
 RestoreAllEditBoxes = function()
@@ -1955,8 +1959,13 @@ end
 local function AnchorOneEditBox(editBox, db)
     if not editBox or not frame then return end
     db = db or DB()
+    if not editBoxState.enabled or type(db) ~= "table"
+        or db.enabled == false or db.attachEditBox == false or not frame:IsShown() then
+        RestoreOneEditBox(editBox)
+        return
+    end
     EnsureDB(db)
-    if not db.enabled or not db.attachEditBox or not frame:IsShown() then
+    if not editBoxState.enabled or not db.enabled or not db.attachEditBox or not frame:IsShown() then
         RestoreOneEditBox(editBox)
         return
     end
@@ -1990,6 +1999,7 @@ local function AnchorOneEditBox(editBox, db)
             targetVerticalPoint .. "LEFT", leftOffset, yOffset)
         SafeCall(editBox.SetPoint, editBox, editVerticalPoint .. "RIGHT", rightTarget,
             targetVerticalPoint .. "RIGHT", rightOffset, yOffset)
+        editBoxState.anchored[editBox] = true
         return
     end
 
@@ -2006,10 +2016,16 @@ local function AnchorOneEditBox(editBox, db)
             targetVerticalPoint .. "LEFT", leftOffset, yOffset)
     end
     SafeCall(editBox.SetWidth, editBox, targetWidth)
+    editBoxState.anchored[editBox] = true
 end
 
 AnchorActiveEditBoxes = function(db)
     db = db or DB()
+    if not editBoxState.enabled or type(db) ~= "table"
+        or db.enabled == false or db.attachEditBox == false then
+        RestoreAllEditBoxes()
+        return
+    end
     EnsureDB(db)
     ForEachChatEditBox(function(editBox)
         if editBox and SafeCall(editBox.IsShown, editBox) then
@@ -2028,12 +2044,18 @@ local function HookEditBoxes()
         if not editBoxState.hooked[editBox] then
             editBoxState.hooked[editBox] = true
             SafeCall(editBox.HookScript, editBox, "OnShow", function(self)
-                AnchorOneEditBox(self, DB())
+                if not editBoxState.enabled then return end
+                local db = DB()
+                if type(db) ~= "table" or db.enabled == false or db.attachEditBox == false then
+                    RestoreOneEditBox(self)
+                    return
+                end
+                AnchorOneEditBox(self, db)
             end)
             SafeCall(editBox.HookScript, editBox, "OnHide", function(self)
+                if not editBoxState.enabled then return end
                 local db = DB()
-                EnsureDB(db)
-                if not db.attachEditBox or not db.enabled then
+                if type(db) ~= "table" or db.attachEditBox == false or db.enabled == false then
                     RestoreOneEditBox(self)
                 end
             end)
@@ -2043,11 +2065,12 @@ local function HookEditBoxes()
         if chatFrame and not editBoxState.chatFrameHooked[chatFrame] then
             editBoxState.chatFrameHooked[chatFrame] = true
             SafeCall(chatFrame.HookScript, chatFrame, "OnSizeChanged", function()
+                if not editBoxState.enabled then return end
                 local db = DB()
-                EnsureDB(db)
+                if type(db) ~= "table" or db.enabled == false or db.attachEditBox == false then return end
                 local followsChatWindow = db.editBoxWidthMode == "chatframe" or
                     (db.editBoxWidthMode == "chatbar" and db.layout == "vertical")
-                if db.enabled and db.attachEditBox and followsChatWindow then
+                if followsChatWindow then
                     AnchorActiveEditBoxes(db)
                 end
             end)
@@ -2765,6 +2788,7 @@ function mod:OnInitialize(db)
     frame:EnableMouse(true)
     ApplyPosition(db)
     self:ApplyLock(db)
+    editBoxState.enabled = db.enabled == true
     if db.enabled then
         HookEditBoxes()
         RegisterWorldFilter()
@@ -2777,6 +2801,7 @@ end
 function mod:OnEnable(db)
     EnsureDB(db)
     if not frame then self:OnInitialize(db) end
+    editBoxState.enabled = true
     HookEditBoxes()
     RegisterWorldFilter()
     RollFeature.RegisterTracker()
@@ -2787,6 +2812,7 @@ function mod:OnEnable(db)
 end
 
 function mod:OnDisable(db)
+    editBoxState.enabled = false
     if frame then frame:Hide() end
     RestoreAllEditBoxes()
     ChatTypeFeature.Uninstall()

@@ -9,6 +9,9 @@ local displayPairs, displayPairCount = {}, 0
 local listSignature, listSignatureCount, listWidth, listHeight = {}, 0, nil, nil
 local suppressScrollRefresh = false
 local refreshingList = false
+local MYTHIC_BADGE_TEXTURE = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-mythic-rgba.blp]]
+local RAID_BADGE_TEXTURE = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-raid-rgba.blp]]
+local PVP_BADGE_TEXTURE = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-pvp-rgba.blp]]
 local function ChunkDisplay()
     local display = QFXAM.Cache.display or {}
     local count = math.ceil(#display / 2)
@@ -74,6 +77,9 @@ end
 
 local function MakeSlot()
     local slot = {}
+    -- The factory reads these getters on every paint/layout. Keep the returned
+    -- list identities stable but refill them from live state on every call.
+    slot.headerIconData, slot.badgeData = {}, {}
     slot.cfg = {
         type = "addonToggle",
         combatTooltip = L.COMBAT_LOCKED_TIP,
@@ -96,7 +102,7 @@ local function MakeSlot()
         getIcon = function()
             local item = slot.item
             if not item then return nil end
-            if item.type == "toolboxFeature" then return UI.MEDIA_ICON end
+            if item.type == "toolboxFeature" then return item.icon or UI.MEDIA_ICON end
             local primary = item.primary or item.name
             local info = item.source or (primary and QFXAM.Cache.addons[primary]) or item
             local icon, coords = InfoIcon(info)
@@ -107,27 +113,41 @@ local function MakeSlot()
         end,
         tooltip = function() return ItemTooltip(slot) end,
         getHeaderIcons = function()
-            return QFXAM.GetItemClassIcons and QFXAM.GetItemClassIcons(slot.item) or {}
+            local data = slot.headerIconData
+            local oldCount = #data
+            local source = QFXAM.GetItemClassIcons and QFXAM.GetItemClassIcons(slot.item) or nil
+            local count = source and #source or 0
+            for index = 1, count do data[index] = source[index] end
+            for index = count + 1, oldCount do data[index] = nil end
+            return data
         end,
         getCornerText = function()
             if slot.item and slot.item.missing then return L.NOT_INSTALLED end
             return slot.item and slot.item.adapted == false and L.UNADAPTED_BADGE or ""
         end,
         getBadges = function()
-            local badges = {}
-            if not QFXAM.IsModeItemExcluded then return badges end
-            if QFXAM.IsModeItemExcluded(slot.item, "mythic") then
-                badges[#badges + 1] = { text = L.MODE_MYTHIC_BADGE,
-                    texture = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-mythic-rgba.blp]] }
+            local badges, count = slot.badgeData, 0
+            if QFXAM.IsModeItemExcluded then
+                if QFXAM.IsModeItemExcluded(slot.item, "mythic") then
+                    count = count + 1
+                    local badge = badges[count] or {}
+                    badges[count] = badge
+                    badge.text, badge.texture = L.MODE_MYTHIC_BADGE, MYTHIC_BADGE_TEXTURE
+                end
+                if QFXAM.IsModeItemExcluded(slot.item, "raid") then
+                    count = count + 1
+                    local badge = badges[count] or {}
+                    badges[count] = badge
+                    badge.text, badge.texture = L.MODE_RAID_BADGE, RAID_BADGE_TEXTURE
+                end
+                if QFXAM.IsModeItemExcluded(slot.item, "pvp") then
+                    count = count + 1
+                    local badge = badges[count] or {}
+                    badges[count] = badge
+                    badge.text, badge.texture = L.MODE_PVP_BADGE, PVP_BADGE_TEXTURE
+                end
             end
-            if QFXAM.IsModeItemExcluded(slot.item, "raid") then
-                badges[#badges + 1] = { text = L.MODE_RAID_BADGE,
-                    texture = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-raid-rgba.blp]] }
-            end
-            if QFXAM.IsModeItemExcluded(slot.item, "pvp") then
-                badges[#badges + 1] = { text = L.MODE_PVP_BADGE,
-                    texture = [[Interface\AddOns\QFXAddonManager\Media\mode-excluded-pvp-rgba.blp]] }
-            end
+            for index = #badges, count + 1, -1 do badges[index] = nil end
             return badges
         end,
         getLoaded = function()
@@ -344,17 +364,30 @@ function UI.CreateAddonList(parent)
 
     local function ConfigureRow(row, pair, index)
         row._index, row._item = index, pair
-        row:SetWidth(RowWidth())
-        row._settingsHost:SetWidth(row:GetWidth() + W.Theme.pad * 2)
-        row._settings:SetWidth(row:GetWidth())
+        local settings = row._settings
+        local width = RowWidth()
+        row:SetWidth(width)
+        row._settingsHost:SetWidth(width + W.Theme.pad * 2)
+        settings:SetWidth(width)
         FillSlot(row._leftSlot, pair and pair.left)
         FillSlot(row._rightSlot, pair and pair.right)
-        row._settings:SetColumns(2)
-        row._settings._layout()
-        row._settingsHost:SetHeight(row._settings:GetHeight())
+        -- Normal rows are already two-column: skip SetColumns/Layout entirely.
+        -- _arrange only measures geometry; the single scoped Refresh below owns
+        -- the complete per-region Render (including hover paint and badges).
+        if settings._arrange then
+            if settings._columns ~= 2 then settings:SetColumns(2) end
+            settings._arrange()
+        elseif settings._columns ~= 2 or not settings._layout then
+            -- A provider singleton may predate the geometry-only fast path.
+            -- Its SetColumns still performs one complete, compatible layout.
+            settings:SetColumns(2)
+        else
+            settings._layout()
+        end
+        row._settingsHost:SetHeight(settings:GetHeight())
         W:Refresh(row._settingsHost)
         row._leftSlot.control, row._rightSlot.control = row._leftSlot.region._control, row._rightSlot.region._control
-        local height = row._settings:GetHeight() + rowGap
+        local height = settings:GetHeight() + rowGap
         row:SetHeight(height)
         if RowHeight(index) ~= height then
             heights[index] = height ~= defaultRowH and height or nil
@@ -389,6 +422,23 @@ function UI.CreateAddonList(parent)
         return low, last
     end
 
+    -- Scratch state for Render: a generation stamp replaces a new configured
+    -- set and closure on every wheel/scroll event.
+    local configured, configuredStamp, renderUpdateExisting = {}, 0, true
+    local function Ensure(index)
+        if configured[index] == configuredStamp then return end
+        local row = rowsByIndex[index]
+        if not row then
+            row = AcquireRow()
+            rowsByIndex[index] = row
+        end
+        if renderUpdateExisting or row._index ~= index or row._item ~= currentPairs[index]
+            or not row:IsShown() then
+            ConfigureRow(row, currentPairs[index], index)
+        end
+        configured[index] = configuredStamp
+    end
+
     local function Render(reset, updateExisting, refreshItems)
         if updateExisting == nil then updateExisting = true end
         if reset or refreshItems ~= false then
@@ -407,20 +457,8 @@ function UI.CreateAddonList(parent)
                 end
             end
         end
-        local configured = {}
-        local function Ensure(index)
-            if configured[index] then return end
-            local row = rowsByIndex[index]
-            if not row then
-                row = AcquireRow()
-                rowsByIndex[index] = row
-            end
-            if updateExisting or row._index ~= index or row._item ~= currentPairs[index]
-                or not row:IsShown() then
-                ConfigureRow(row, currentPairs[index], index)
-            end
-            configured[index] = true
-        end
+        configuredStamp = configuredStamp + 1
+        renderUpdateExisting = updateExisting
         local first, last
         repeat
             -- Clamp the offset before choosing rows. Only repeat if a measured

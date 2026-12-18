@@ -266,19 +266,6 @@ function Compat.GetPlayerSpecializationID(fallback)
     return fallback
 end
 
-function Compat.GetPlayerSpecializationInfo()
-    if not IsFunction(_G.GetSpecialization) or not IsFunction(_G.GetSpecializationInfo) then return nil end
-
-    local okIndex, index = pcall(_G.GetSpecialization)
-    if not okIndex or not index or index <= 0 then return nil end
-
-    local okInfo, specID, name, description, icon, role, classFile, className = pcall(_G.GetSpecializationInfo, index)
-    if okInfo then
-        return specID, name, description, icon, role, classFile, className
-    end
-    return nil
-end
-
 function Compat.InCombatLockdown()
     if IsFunction(_G.InCombatLockdown) then
         local ok, locked = pcall(_G.InCombatLockdown)
@@ -293,29 +280,12 @@ function Compat.IsSecretValue(value)
     return ok and secret == true
 end
 
-function Compat.CanAttackFocus()
-    -- Retail UnitCanAttack has no secret-return predicate. Use fixed unit
-    -- tokens and reject unexpected secret results before any Lua comparison.
-    if not IsFunction(_G.UnitCanAttack) then return false end
-    local canAttack = _G.UnitCanAttack("player", "focus")
-    if Compat.IsSecretValue(canAttack) then return false end
-    return canAttack == true
-end
-
 function Compat.SafeNumber(value, fallback)
     if Compat.IsSecretValue(value) then return fallback end
     if value == nil then return fallback end
     local ok, numberValue = pcall(tonumber, value)
     if ok and type(numberValue) == "number" then return numberValue end
     return fallback
-end
-
-function Compat.SafeBoolean(value, fallback)
-    if Compat.IsSecretValue(value) then return fallback == true end
-    if value == nil then return fallback == true end
-    local ok, isTrue = pcall(function() return value == true end)
-    if ok then return isTrue == true end
-    return fallback == true
 end
 
 -- Returns nil when the value cannot safely participate in addon logic.  Keep

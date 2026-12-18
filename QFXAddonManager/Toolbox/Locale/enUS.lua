@@ -8,24 +8,6 @@ local locale = ns.GetResolvedLocale and ns.GetResolvedLocale() or (GetLocale and
 if locale == "zhCN" or locale == "zhTW" then return end
 
 ns.RegisterLocale("enUS", {
-        ["Auto Quest"] = "Auto Quest",
-        ["Automatically accept and turn in quests, with separate Shift controls and quest filters."] = "Automatically accept and turn in quests, with separate Shift controls and quest filters.",
-        ["Auto Accept Quests"] = "Auto Accept Quests",
-        ["Auto Turn In Quests"] = "Auto Turn In Quests",
-        ["Prevent Multi Quest Accept"] = "Prevent Multi Quest Accept",
-        ["Ignore Low Level Quests"] = "Ignore Low Level Quests",
-        ["Ignore Older Expansion Quests"] = "Ignore Older Expansion Quests",
-        ["Hold Shift to Enable"] = "Hold Shift to Enable",
-        ["Hold Shift to Skip"] = "Hold Shift to Skip",
-        ["Auto Quest pauses in combat. Multiple reward choices and turn-ins that cost gold require manual confirmation."] = "Auto Quest pauses in combat. Multiple reward choices and turn-ins that cost gold require manual confirmation.",
-        ["Use only one addon's quest automation at a time, including EUI's Auto Accept and Auto Turn In."] = "Use only one addon's quest automation at a time, including EUI's Auto Accept and Auto Turn In.",
-        ["Accept quests from NPC quest lists and quest detail pages."] = "Accept quests from NPC quest lists and quest detail pages.",
-        ["Leave NPCs offering multiple eligible quests for manual selection."] = "Leave NPCs offering multiple eligible quests for manual selection.",
-        ["Skip quests marked as trivial by the game."] = "Skip quests marked as trivial by the game.",
-        ["At maximum level, skip older expansion quests unless you are in Chromie Time."] = "At maximum level, skip older expansion quests unless you are in Chromie Time.",
-        ["Run only while Shift is held. This turns off Hold Shift to Skip."] = "Run only while Shift is held. This turns off Hold Shift to Skip.",
-        ["Hold Shift to pause. This turns off Hold Shift to Enable."] = "Hold Shift to pause. This turns off Hold Shift to Enable.",
-        ["Turn in completed quests when there is no reward choice or only one reward."] = "Turn in completed quests when there is no reward choice or only one reward.",
         ["CHATBAR_TAB_COMMON"] = "Common",
         ["CHATBAR_TAB_INPUT"] = "Input Box",
         ["CHATBAR_CHAT_BEHAVIOR"] = "Chat Shortcuts",
@@ -42,11 +24,8 @@ ns.RegisterLocale("enUS", {
         ["Qunfeixuan Tools Notice"] = "Built-in Tools Notice",
         ["The following plugins are disabled by default:"] = "The following addons have been disabled using the defaults:",
         ["The following plugins are enabled by default:"] = "The following addons have been enabled using the defaults:",
-        ["A UI reload is required to fully apply these changes. Reload now?"] = "A UI reload is required to fully apply these changes. Reload now?",
-        ["Reload Now"] = "Reload Now",
         ["WHISPER_HISTORY_PERSIST"] = "Save History",
         ["WHISPER_HISTORY_PERSIST_DESC"] = "Saves messages at logout. When off, history is kept only for this session.",
-        ["CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default."] = "CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default.",
 
         ["Keep Thousand Separators"] = "Keep thousand separators",
         ["Motion"] = "Number Motion",
@@ -61,15 +40,9 @@ ns.RegisterLocale("enUS", {
         ["Inline Mode"] = "Inline",
 
         ["Lock Stats Frame"] = "Lock stats frame",
-        ["Name / Value Gap"] = "Name / Value Gap",
-        ["Name Alignment"] = "Name Alignment",
-        ["Value Alignment"] = "Value Alignment",
-        ["Center Align"] = "Center Align",
-        ["Alignment applies within each column. For a compact gap, use right-aligned names and left-aligned values."] = "Alignment applies within each column. For a compact gap, use right-aligned names and left-aligned values.",
 
 
         ["This changes SpellQueueWindow, not your real network latency."] = "This changes the saved spell queue window for the current specialization, not your real network latency.",
-        ["Current Spec Value"] = "Current Spec Value",
         ["Lag Tolerance"] = "Spell Queue Window",
         ["Set Current Spec"] = "Save Client Value",
         ["Reset Current Class"] = "Clear This Class",
@@ -174,7 +147,6 @@ ns.RegisterLocale("enUS", {
         ["Fade Duration Note"] = "Opacity updates every 0.2 seconds: 2 seconds uses 10 equal steps, 3 seconds uses 15; updates stop once hidden.",
 
         -- Navigation categories
-    ["Clear Marker Short"] = "C",
     ["Macro UI Enhancement"] = "Macro Window",
     ["Apply Now"] = "Apply",
     ["Reset to Recommended"] = "Use Recommended",
@@ -192,4 +164,3 @@ ns.RegisterLocale("enUS", {
     ["NDui Thin Color Bars"] = "NDui Thin Bars",
     ["Only when a Mythic+ key starts"] = "On M+ Start Only",
 })
-

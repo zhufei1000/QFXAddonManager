@@ -78,6 +78,36 @@ manager.GetSearchKeywords = function() return "" end
 loadModule(core .. "ModuleCatalog.lua")
 loadModule("QFXAddonManager/Core/Toolbox.lua")
 local T = manager.Toolbox
+local summaryModules = {}
+for _, modules in pairs(T.SummaryModules) do
+    for _, key in ipairs(modules) do summaryModules[key] = true end
+end
+local ordinaryCards = {}
+for _, group in ipairs(ns.ModuleCategories) do
+    for _, key in ipairs(group.modules) do
+        if not summaryModules[key] then ordinaryCards[key] = true end
+    end
+end
+local mappedCards = 0
+for key, path in pairs(T.CardIcons) do
+    mappedCards = mappedCards + 1
+    assert(ordinaryCards[key], "Toolbox icon mapped to a non-card module: " .. key)
+    assert(path == [[Interface\AddOns\QFXAddonManager\Media\ToolboxIcons\]] .. key .. ".blp",
+        "Toolbox card icon must use the bundled per-module texture")
+    assert(T.GetCardIcon(key) == path, "Known toolbox cards must keep their own icon")
+    local file = assert(io.open("QFXAddonManager/Media/ToolboxIcons/" .. key .. ".blp", "rb"),
+        "Missing toolbox card texture: " .. key)
+    assert(file:read(4) == "BLP2", "Toolbox card texture must be a BLP file: " .. key)
+    file:close()
+end
+assert(mappedCards == 16, "All sixteen ordinary toolbox cards must have artwork")
+for key in pairs(ordinaryCards) do
+    assert(T.CardIcons[key], "Ordinary toolbox card is missing artwork: " .. key)
+end
+assert(T.GetCardIcon("macro_enhance") == [[Interface\AddOns\QFXAddonManager\Media\addon-fei.blp]],
+    "Summary-only modules must retain the Fei fallback")
+assert(T.GetCardIcon("unknown_module") == [[Interface\AddOns\QFXAddonManager\Media\addon-fei.blp]],
+    "Unknown toolbox cards must retain the Fei fallback")
 local Frame = {}
 function Frame:SetScript(key, fn) self.scripts[key] = fn end
 function Frame:Show()
@@ -126,4 +156,5 @@ manager.IsToolboxClassBlocked = nil
 ns.SetModuleEnabled(M.KEY, false)
 local card = assert(T.BuildDisplay("whisper_history", "toolbox")[1])
 assert(card.titleEN == "Whisper History")
+assert(card.icon == T.GetCardIcon("whisper_history"))
 print("PASS: unread badge, mode disable, re-show, settings replacement, class restriction and card subtitle")

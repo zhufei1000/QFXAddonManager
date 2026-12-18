@@ -59,17 +59,19 @@ local function ClearFactoryContent(panel, categoryHost)
 end
 UI.ClearFactoryContent = ClearFactoryContent
 
-local function GetItemChildren(item)
-    if item and item.missing then return {} end
+local function GetItemChildren(item, children, seen, stamp)
+    children = children or {}
+    for index = #children, 1, -1 do children[index] = nil end
+    if item and item.missing then return children end
     local primary = GetPrimaryName(item)
     local cache = QFXAM.Cache
     local family = primary and cache.addonFamilies and cache.addonFamilies[primary]
-    local children, seen = {}, {}
+    seen, stamp = seen or {}, stamp or true
     for _, child in ipairs(family or (item and item.children) or {}) do
         local info = type(child) == "table" and child or cache.addons[child] or cache.addons[string.lower(child)]
         local name = info and info.name
-        if name and name ~= primary and not seen[name] then
-            seen[name] = true
+        if name and name ~= primary and seen[name] ~= stamp then
+            seen[name] = stamp
             -- Implementation/data sub-packages (adapter technical registration,
             -- libraries, manager/Blizzard children) stay merged into the parent
             -- card: no card and no manual power, so a settings host such as
@@ -274,30 +276,55 @@ local function BuildFactoryDetail(panel, item, W)
     local presetName = primary or (item and item.name)
     local presetStatus = presetName and QFXAM.Presets and QFXAM.Presets.GetStatus(presetName) or nil
     local hasPreset = not (item and item.missing) and presetStatus ~= nil and presetStatus.hasContent == true
-    panel.detailChildren = GetItemChildren(item)
+    local children = panel.detailChildren
+    if not children then children = {}; panel.detailChildren = children end
+    local seen = panel.detailSeen
+    if not seen then seen = {}; panel.detailSeen = seen end
+    local seenStamp = (tonumber(panel.detailSeenStamp) or 0) + 1
+    panel.detailSeenStamp = seenStamp
+    GetItemChildren(item, children, seen, seenStamp)
     local manualOptionsOnly = UI.IsUnadaptedCard(item)
-    local snapshot = item and {
-        item.type or false, item.key or item.name or false, primary or false,
-        item.protected and true or false, manualOptionsOnly,
-        openOptions or false, canEditCommand or false,
-        GetItemNote(item, info), item.category or false,
-        (info and info.version) or item.version or false,
-        (info and info.author) or item.author or false,
-        item.installed or 0, item.type == "single" and (item.loadedCount or 0) or false, QFXAM.GetSearchKeywords(item),
-        hasPreset or false,
-        item.missing or false, item.downloadURL or false,
-        item.companionNote or false, item.companionURL or false,
-    } or { false }
-    for _, child in ipairs(panel.detailChildren) do
-        for _, value in ipairs({ child.name, UI.GetItemTitle(child), child.version or false, child.notes or false,
-            child.icon or false, child.iconCoords or false }) do
-            snapshot[#snapshot + 1] = value
-        end
+    -- Measure into a reusable work list, then compare with the last committed
+    -- list. Only a genuinely changed page is allowed through to a full rebuild.
+    local previousSnapshot = panel.detailSnapshot
+    local snapshot = panel.detailSnapshotBuffer
+    if not snapshot then snapshot = {}; panel.detailSnapshotBuffer = snapshot end
+    for index = #snapshot, 1, -1 do snapshot[index] = nil end
+    if item then
+        snapshot[#snapshot + 1] = item.type or false
+        snapshot[#snapshot + 1] = item.key or item.name or false
+        snapshot[#snapshot + 1] = primary or false
+        snapshot[#snapshot + 1] = item.protected and true or false
+        snapshot[#snapshot + 1] = manualOptionsOnly
+        snapshot[#snapshot + 1] = openOptions or false
+        snapshot[#snapshot + 1] = canEditCommand or false
+        snapshot[#snapshot + 1] = GetItemNote(item, info)
+        snapshot[#snapshot + 1] = item.category or false
+        snapshot[#snapshot + 1] = (info and info.version) or item.version or false
+        snapshot[#snapshot + 1] = (info and info.author) or item.author or false
+        snapshot[#snapshot + 1] = item.installed or 0
+        snapshot[#snapshot + 1] = item.type == "single" and (item.loadedCount or 0) or false
+        snapshot[#snapshot + 1] = QFXAM.GetSearchKeywords(item)
+        snapshot[#snapshot + 1] = hasPreset or false
+        snapshot[#snapshot + 1] = item.missing or false
+        snapshot[#snapshot + 1] = item.downloadURL or false
+        snapshot[#snapshot + 1] = item.companionNote or false
+        snapshot[#snapshot + 1] = item.companionURL or false
+    else
+        snapshot[1] = false
     end
-    local same = panel.detailSnapshot and #panel.detailSnapshot == #snapshot
+    for _, child in ipairs(children) do
+        snapshot[#snapshot + 1] = child.name
+        snapshot[#snapshot + 1] = UI.GetItemTitle(child)
+        snapshot[#snapshot + 1] = child.version or false
+        snapshot[#snapshot + 1] = child.notes or false
+        snapshot[#snapshot + 1] = child.icon or false
+        snapshot[#snapshot + 1] = child.iconCoords or false
+    end
+    local same = previousSnapshot and #previousSnapshot == #snapshot
     if same then
         for i = 1, #snapshot do
-            if panel.detailSnapshot[i] ~= snapshot[i] then same = false; break end
+            if previousSnapshot[i] ~= snapshot[i] then same = false; break end
         end
     end
     if same then
@@ -309,7 +336,7 @@ local function BuildFactoryDetail(panel, item, W)
     -- search/combat/refresh pass with the same selection.
     panel.childPowerTargets = #panel.detailChildren > 0 and QFXAM.GetChildAddonPowerTargets
         and QFXAM.GetChildAddonPowerTargets(primary) or {}
-    panel.detailSnapshot = snapshot
+    panel.detailSnapshot, panel.detailSnapshotBuffer = snapshot, previousSnapshot
     ClearFactoryContent(panel)
     -- The toolbox category host belongs to the previous (toolbox) page and is
     -- not in the keep set; drop the field so returning to Tools rebuilds it

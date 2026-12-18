@@ -64,16 +64,48 @@ local function CopyDefaults(src, dst)
     return dst
 end
 
+-- WoW selects the character file before ADDON_LOADED, even if UnitGUID
+-- isn't ready yet. Keep the legacy account fields as a read-only seed.
+local characterFields = {
+    addonEnablement = true, addonModes = true,
+    addonClassState = true, addonDefaultsInitialized = true,
+}
+
+local function BindPreferences(account)
+    if type(QFXAddonManagerCharacterDB) ~= "table" then
+        local profile = {}
+        for key in pairs(characterFields) do
+            local value = account[key]
+            if type(value) == "table" then profile[key] = CopyDefaults(value, {}) end
+        end
+        profile.addonDefaultsInitialized = account.addonDefaultsInitialized == true
+        QFXAddonManagerCharacterDB = profile
+    end
+    local profile = QFXAddonManagerCharacterDB
+    if type(profile.addonEnablement) ~= "table" then profile.addonEnablement = {} end
+    -- Only the runtime view has a metatable. Both saved tables stay plain.
+    return setmetatable({}, {
+        __index = function(_, key)
+            if characterFields[key] then return profile[key] end
+            return account[key]
+        end,
+        __newindex = function(_, key, value)
+            if characterFields[key] then profile[key] = value else account[key] = value end
+        end,
+    })
+end
+
 function QFXAM.InitDB()
     if QFXAM.seedExistingAddonEnablement == nil then
         QFXAM.seedExistingAddonEnablement = type(QFXAddonManagerDB) == "table"
             and QFXAddonManagerDB.addonDefaultsInitialized ~= true
+            and not (type(QFXAddonManagerCharacterDB) == "table" and QFXAddonManagerCharacterDB.addonDefaultsInitialized)
     end
     if type(QFXAddonManagerDB) ~= "table" then
         QFXAddonManagerDB = {}
     end
     QFXAddonManagerDB = CopyDefaults(defaults, QFXAddonManagerDB)
-    QFXAM.db = QFXAddonManagerDB
+    QFXAM.db = BindPreferences(QFXAddonManagerDB)
 
     QFXAM.db.ui.lastCategory = QFXAM.NormalizeCategoryKey(QFXAM.db.ui.lastCategory)
     for name, category in pairs(QFXAM.db.addonCategories) do

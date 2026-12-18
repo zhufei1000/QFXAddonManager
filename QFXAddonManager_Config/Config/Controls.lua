@@ -411,7 +411,10 @@ function SectionMixin:EditBoxGrid(items, opts)
             index = index + 1
         else
             local nextItem = items[index + 1]
-            Row(self, InputCfg(items[index]), nextItem and InputCfg(nextItem) or nil)
+            -- Odd item: keep its input in the left grid cell, right cell blank.
+            local rightCfg = nextItem and InputCfg(nextItem)
+                or W.EmptyCell or { type = "label", text = "" }
+            Row(self, InputCfg(items[index]), rightCfg)
             index = index + 2
         end
     end

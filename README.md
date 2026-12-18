@@ -4,6 +4,10 @@
 
 Manage addons, class restrictions and M+ / Raid / PvP / Global load modes in one QFX-style window. Includes built-in tools, shared media and English / 简体中文 / 繁體中文 support.
 
+Add-on switches, mode lists, map reminders and the active mode are saved per character. Each character starts with a separate copy of the previous account preferences. Class rules and interface settings remain shared.
+
+插件启停、模式名单、地图提醒、当前模式及参与模式的内置工具开关按角色保存。每个角色首次登录时会复制原有账号偏好，之后独立保存。职业规则、界面设置和工具参数仍由账号共享。
+
 本体包含主包、5 个按需子包与共享素材。下载 [GitHub Releases](https://github.com/zhufei1000/QFXAddonManager/releases) 中的 `QFXAddonManager_版本号.zip`，将其中 7 个目录解压到 `World of Warcraft/_retail_/Interface/AddOns/`。游戏内使用 `/qfxam` 打开。
 
 CurseForge 项目 ID：**1773703**。维护与自动发布说明见 [docs/AUTO_RELEASE.md](docs/AUTO_RELEASE.md)。

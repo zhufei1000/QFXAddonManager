@@ -7,7 +7,7 @@ if not ns then return end
 -- QFXToolBox_Optional 包内共享的音频/图片解析与播放。
 -- PlayerDeathAlert 使用这一份音频与图片解析实现：
 -- 内置（builtin:xxx）+ LibSharedMedia-3.0 共享库 + 自定义文件路径。
--- 秘密值只做 issecretvalue 测试与 C 侧透传，不在 Lua 里比较/运算/拼接。
+-- 秘密值统一经 ns.Compat.IsSecretValue 判定，不在 Lua 里比较/运算/拼接。
 
 local Audio = {}
 ns.OptionalAudio = Audio
@@ -22,9 +22,7 @@ Audio.BUILTIN_IMAGES = {
     skull = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8",
 }
 
-local function IsSecret(value)
-    return type(issecretvalue) == "function" and issecretvalue(value) or false
-end
+local IsSecret = ns.Compat.IsSecretValue
 
 function Audio.GetSharedMedia()
     if ns.Compat and ns.Compat.GetSharedMedia then return ns.Compat.GetSharedMedia() end
@@ -85,14 +83,6 @@ function Audio.PlaySoundPath(path)
     if type(PlaySoundFile) ~= "function" then return false end
     local ok, played = pcall(PlaySoundFile, path, "Master")
     return ok and played ~= false
-end
-
--- 播共享名（内置/共享库），解析或播放失败时回退客户端朗读。
-function Audio.PlaySoundName(name, fallbackText)
-    if Audio.PlaySoundPath(Audio.ResolveSoundPath(name)) then
-        return true
-    end
-    return Audio.SpeakText(fallbackText)
 end
 
 end)

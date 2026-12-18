@@ -213,6 +213,7 @@ C_AddOns = {
 load("Locale/enUS.lua"); load("Locale/zhCN.lua"); load("Locale/zhTW.lua")
 loadConfig("Libs/QFXWidgets.lua"); QFXWidgets:SetMotionEnabled(false)
 load("Libs/QFXGlow.lua")
+function UnitGUID(unit) if unit == "player" then return "Player-1-00000001" end end
 load("Core/API.lua"); load("Core/DB.lua"); load("Core/Widgets.lua"); load("Core/Integration.lua")
 load("Core/AddonModes.lua"); load("Core/ModeMaps.lua")
 load("Core/AddonClasses.lua")
@@ -530,11 +531,18 @@ for _, cardType in ipairs({ "singleBundle", "module", "group" }) do
     AM.SelectItem(nil); UI.RefreshDetail(); UI.RefreshList()
 end
 local toolbox = AM.Toolbox
-AM.Toolbox = { IsEnabled = function() return true end }
+local whisperCardIcon = [[Interface\AddOns\QFXAddonManager\Media\ToolboxIcons\whisper_history.blp]]
+AM.Toolbox = { IsEnabled = function() return true end,
+    GetCardIcon = function(key) return key == "whisper_history" and whisperCardIcon or UI.MEDIA_ICON end }
 data[1].type, data[1].key = "toolboxFeature", "general"
 UI.RefreshList()
 assert(pairRow._leftSlot.region._icon.texture == [[Interface\AddOns\QFXAddonManager\Media\addon-fei.blp]],
     "Built-in cards must retain the Fei artwork")
+data[1].key, data[1].icon = "whisper_history", AM.Toolbox.GetCardIcon("whisper_history")
+UI.RefreshList()
+assert(pairRow._leftSlot.region._icon.texture == data[1].icon,
+    "Built-in cards must render their own artwork instead of the Fei fallback")
+data[1].icon = nil
 data[1].type, data[1].key = "singleAddon", nil
 AM.Toolbox = toolbox
 UI.RefreshList()
@@ -1107,7 +1115,7 @@ W.MIDDLE_POWER_ONLY, W.SpeechBubble = nil, nil
 W.ADDON_TOGGLE_REVISION = 6
 W.Skin.addonTileBorderSize = 1
 loadConfig("Libs/QFXWidgets.lua")
-assert(QFXWidgets == W and #W._refresh == callbackCount and W.ADDON_TOGGLE_REVISION == 19 and type(W.AddonButtons) == "function", "Updating the power renderer must retain singleton/callbacks")
+assert(QFXWidgets == W and #W._refresh == callbackCount and W.ADDON_TOGGLE_REVISION == 20 and type(W.AddonButtons) == "function", "Updating the power renderer must retain singleton/callbacks")
 assert(W.MIDDLE_POWER_ONLY and W.SpeechBubble, "An older singleton receives the project power rule and callout without a version bump")
 assert(W.REORDER_DYNAMIC_ITEMS and W.ReorderList ~= reorderBeforeUpgrade, "Older singletons receive dynamic row pooling without changing identity/version")
 assert(W.Skin.addonTileBorderSize == 1, "Updating an existing revision-five singleton must preserve its custom border size")
@@ -1444,6 +1452,39 @@ assert(tabPanelApi:GetContent("b"):IsShown() and tabPanelApi:GetContent("b"):Get
     and not tabPanelApi:GetContent("a", "a2"):IsShown())
 tabPanelApi:Show("a")
 assert(tabPanelApi:GetContent("a", "a2"):IsShown(), "Returning to a tab restores its active sub tab")
+do
+    -- A later main-tab switch creates its subtab strip after the page build has
+    -- ended; that strip must keep the page refresh owner so a rebuild clears it
+    -- instead of leaking an unscoped callback.
+    local pageOwner, lazyState = {}, { tab = "a" }
+    local function CountOwner(owner)
+        local count = 0
+        for _, entry in ipairs(W._refresh) do if entry.owner == owner then count = count + 1 end end
+        return count
+    end
+    W:BeginPage(pageOwner)
+    local lazyPanel, _, lazyApi = W:TabPanel(UIParent, 0, {
+        tabs = {
+            { key = "a", label = "A", build = function() return 20 end },
+            { key = "b", label = "B", subtabs = {
+                { key = "b1", label = "B1", build = function() return 20 end },
+            } },
+        },
+        getActive = function() return lazyState.tab end,
+        onSelect = function(key) lazyState.tab = key end,
+    })
+    W:EndPage()
+    assert(W._refreshScope == nil, "TabPanel creation restores the active page scope")
+    local ownedBefore, unscopedBefore = CountOwner(pageOwner), CountOwner(nil)
+    lazyApi:Show("b")
+    assert(CountOwner(pageOwner) == ownedBefore + 1 and CountOwner(nil) == unscopedBefore,
+        "A lazily created subtab strip registers its refresh under the page owner")
+    assert(lazyApi:GetContent("b", "b1"):IsShown(), "The lazy subtab builds and shows its content")
+    W:BeginPage(pageOwner)
+    assert(CountOwner(pageOwner) == 0, "Rebuilding the page clears the lazy subtab callback")
+    W:EndPage()
+    lazyPanel:Hide()
+end
 local mainTitle = W:SectionHeader(UIParent, "Main", 0)
 local secondTitle = W:SectionHeader(UIParent, "Section", -40)
 local sectionColor = W.Skin.sectionText or W.Theme.sectionColor
@@ -1558,6 +1599,36 @@ loadConfig("Libs/QFXWidgets.lua")
 assert(W.DualRow == inputFactory and W.CONTENT_INPUT_REVISION == 1 and W.VERSION == 51,
     "Repeated factory loads preserve singleton and do not stack input wrappers")
 print("PASS: " .. GetLocale() .. " full-width content input/title anchors, tooltip, commit/cancel, refresh, combat and singleton")
+
+-- Odd rows in a two-column grid: W.EmptyCell keeps the left control in its
+-- half-column and leaves the right cell blank without building an empty label.
+do
+    local gridHost = CreateFrame("Frame", nil, UIParent)
+    gridHost:SetSize(548, 200)
+    local gridOwner = {}
+    W:BeginPage(gridOwner)
+    local rowW = gridHost:GetWidth() - W.Theme.pad * 2
+    local halfW = math.floor(rowW / 2)
+    local toggleCfg = { type = "toggle", text = "Odd toggle",
+        getValue = function() return true end, setValue = function() end }
+    local oddRow = W:DualRow(gridHost, 0, toggleCfg, W.EmptyCell)
+    assert(W.EmptyCell and W.EmptyCell._qfxEmptyCell == true and W.EmptyCell.type == "label"
+        and W.EmptyCell.text == "", "factory exposes the tagged empty-cell sentinel")
+    assert(oddRow._leftRegion:GetWidth() == halfW and oddRow._rightRegion:GetWidth() == halfW,
+        "odd narrow row keeps both half-width columns")
+    assert(oddRow._leftRegion._control and not oddRow._rightRegion._control,
+        "the odd control stays in the left column")
+    local rightChildren = #{ oddRow._rightRegion:GetChildren() }
+    assert(rightChildren == 0, "the newer factory skips building an empty label for the blank cell")
+    local wideRow = W:DualRow(gridHost, 0, { type = "toggle", text = "Wide row",
+        getValue = function() return true end, setValue = function() end })
+    assert(wideRow._leftRegion:GetWidth() == rowW, "omitting rightCfg keeps intentional full-width rows")
+    W:EndPage()
+    loadConfig("Libs/QFXWidgets.lua")
+    assert(W.EmptyCell and W.EmptyCell._qfxEmptyCell == true and (W.EMPTY_CELL_REVISION or 0) >= 1,
+        "reloading the factory keeps the empty-cell capability as a singleton")
+end
+print("PASS: " .. GetLocale() .. " odd two-column rows keep their left column and leave the right cell empty")
 
 W:SetMotionEnabled(false)
 UI.Show()

@@ -17,6 +17,7 @@ QSM.defaults = type(coreDefaults) == "table" and coreDefaults or {
     gcdEnabled = true,
     frameStrata = "HIGH",
     frameLevel = 20,
+    attackRangeColor = { r = 1, g = 0.12, b = 0.08 },
 }
 
 local CopyValue = ns and ns.CopyTable

@@ -9,23 +9,6 @@ ns.MythicPlusTeleport = Teleport
 -- MapID -> spellID list, used by the Mythic+ panel teleport buttons.
 local TELEPORT_SPELLS = ns.DungeonData.maps
 
--- Extra keystone teleport spell IDs used by button name lookup and future rotations.
-local ADDITIONAL_KEYSTONE_TELEPORT_SPELLS = { 373262, 131225, 131222, 131232, 131231, 131229, 131228, 131206, 131205 }
-
-local TELEPORT_SPELL_IDS = {}
-for _, info in pairs(TELEPORT_SPELLS) do
-    for _, spellID in ipairs(info.ports or {}) do
-        spellID = tonumber(spellID)
-        if spellID then TELEPORT_SPELL_IDS[spellID] = true end
-    end
-end
-for _, spellID in ipairs(ADDITIONAL_KEYSTONE_TELEPORT_SPELLS) do
-    spellID = tonumber(spellID)
-    if spellID then TELEPORT_SPELL_IDS[spellID] = true end
-end
-
-local TELEPORT_SPELL_NAME_TO_ID
-
 function Teleport:Init(context)
     self.ctx = context or {}
 end
@@ -107,32 +90,6 @@ function Teleport:GetSpellName(spellID)
         if name then return name end
     end
     return tostring(spellID)
-end
-
-local function AddSpellNameLookup(self, lookup, spellID)
-    spellID = tonumber(spellID)
-    if not spellID then return end
-    local name = self:GetSpellName(spellID)
-    if name and name ~= "" and name ~= tostring(spellID) then
-        lookup[name] = spellID
-    end
-end
-
-function Teleport:RebuildSpellNameLookup()
-    TELEPORT_SPELL_NAME_TO_ID = {}
-    for spellID in pairs(TELEPORT_SPELL_IDS) do
-        AddSpellNameLookup(self, TELEPORT_SPELL_NAME_TO_ID, spellID)
-    end
-end
-
-function Teleport:GetSpellIDByName(spellName)
-    if not spellName or spellName == "" then return nil end
-    if not TELEPORT_SPELL_NAME_TO_ID then self:RebuildSpellNameLookup() end
-    local spellID = TELEPORT_SPELL_NAME_TO_ID and TELEPORT_SPELL_NAME_TO_ID[spellName]
-    if spellID then return spellID end
-    -- Some spell names are not available at file load. Rebuild once on demand.
-    self:RebuildSpellNameLookup()
-    return TELEPORT_SPELL_NAME_TO_ID and TELEPORT_SPELL_NAME_TO_ID[spellName]
 end
 
 function Teleport:GetCooldownText(spellID)

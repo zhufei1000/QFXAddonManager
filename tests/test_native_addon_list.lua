@@ -47,6 +47,8 @@ local function boot()
     return am
 end
 local am = boot()
+assert(saved.Mixed and am.db.addonEnablement ~= saved, "Old account preferences remain intact")
+saved = am.db.addonEnablement
 assert(states.Rejected == 2 and saved.Rejected == false)
 am.eventFrame:OnEvent("PLAYER_LOGOUT")
 assert(saved.Rejected == false, "A rejected restore is not a native enable")
@@ -64,12 +66,17 @@ local function reload()
     assert(states.Mixed == 1 and states.Restricted == 0)
 end
 local modes = am.db.addonModes
-assert(not am.IsItemEnabled(am.Cache.addons.Mixed) and saved.Mixed)
+assert(not am.IsItemEnabled(am.Cache.addons.Mixed) and saved.Mixed == false,
+    "A native OFF for this character is remembered even when the account aggregate is Some")
+assert(modes.mythic.Mixed and modes.raid.Mixed and modes.pvp.Mixed,
+    "The remembered native OFF also marks all three global modes")
 mixedPlayer = 2
 am.RefreshAddOnStates("Mixed")
 assert(am.IsItemEnabled(am.Cache.addons.Mixed))
 -- The native list commits after logout, so the first boot still sees saved ON.
 am.eventFrame:OnEvent("PLAYER_LOGOUT")
+assert(saved.Mixed == true and not modes.mythic.Mixed and not modes.raid.Mixed and not modes.pvp.Mixed,
+    "A native ON for this character is remembered from a mixed account and clears the global marks")
 states.Plain = 0
 local before = writes
 am = boot()

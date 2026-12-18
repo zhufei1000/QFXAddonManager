@@ -18,25 +18,18 @@ local function HandleCommand(message)
     if not ns.EnsureExternalModuleLoaded or not ns.EnsureExternalModuleLoaded(KEY) then return end
     if ns.ApplyModule then ns.ApplyModule(KEY) end
     local history = ns.WhisperHistory
-    if history and history.conflict then
+    if not history then return end
+    if history.conflict then
         if history.ReportConflict then history.ReportConflict() end
         return
     end
-    local module = history and history.mod
-    if not module then return end
-
-    message = tostring(message or ""):lower():match("^%s*(.-)%s*$") or ""
-    if message == "read" then
-        module:MarkAllRead(false)
-    elseif message == "clear" then
-        module:ShowClearConfirmation()
-    elseif message == "reset" then
-        module:ResetPositions()
-    elseif message == "help" or message == "?" then
-        module:PrintHelp()
-    else
-        module:ToggleWindow()
+    if not history.enabled then
+        if ns.Print then ns.Print(ns.L("WHISPER_HISTORY_DISABLED_COMMAND")) end
+        return
     end
+    local module = history.mod
+    if not module or type(module.HandleSlashCommand) ~= "function" then return end
+    return module:HandleSlashCommand(message)
 end
 
 _G.SLASH_QFXTOOLBOXWHISPER1 = "/qfw"

@@ -9,18 +9,11 @@ QSM.addonName = addonName
 local locale = manager.GetLocale and manager.GetLocale() or (GetLocale and GetLocale()) or "enUS"
 
 local function English() return {
-    VERSION_LABEL = "Version",
-    ENABLE_ADDON = "Enable module",
     POSITION_MARKER = "Position marker",
     GCD_RING = "GCD ring",
     ENABLE_MARKER = "Enable marker",
     ENABLE_GCD = "Enable GCD ring",
-    LOCK_MARKER = "Lock marker",
     LOCK_GCD = "Lock GCD ring",
-    PREVIEW_MARKER = "Preview marker",
-    PREVIEW_GCD = "Preview GCD ring",
-    RESET_MARKER_POSITION = "Reset marker position",
-    RESET_GCD_POSITION = "Reset GCD position",
     RESET_DEFAULTS = "Restore defaults",
     OVERVIEW_DESC = "Move & Preview unlocks both visuals. Drag either to move both; each keeps its own appearance and visibility settings.",
     ENABLE_FROM_CARD = "Enable Self Marker using its power button in the tools list first.",
@@ -40,10 +33,8 @@ local function English() return {
     TAB_OVERVIEW = "Common",
     TAB_MARKER = "Marker",
     TAB_ANIMATION = "Animation",
-    TAB_COLOR = "Color",
     TAB_VISIBILITY = "Visibility",
     TAB_GCD = "GCD",
-    TAB_GCD_APPEARANCE = "GCD Appearance",
     TAB_ADVANCED = "Advanced",
     STYLE = "Marker style",
     STYLE_FLOWER = "Chrysanthemum",
@@ -85,8 +76,6 @@ local function English() return {
     HIDE_VEHICLE = "Hide in vehicle",
     FRAME_STRATA = "Frame strata",
     FRAME_LEVEL = "Frame level",
-    ENABLED_SHORT = "On",
-    DISABLED_SHORT = "Off",
     SLASH_HELP = "/qsm, /qsm toggle, /qsm lock, /qsm unlock, /qsm reset, /qsm style, /qsm range",
     ENABLED = "Enabled.",
     DISABLED = "Disabled.",
@@ -114,18 +103,11 @@ local function English() return {
 } end
 
 local function ChineseSimplified() return {
-    VERSION_LABEL = "版本",
-    ENABLE_ADDON = "启用模块",
     POSITION_MARKER = "自身定位图标",
     GCD_RING = "GCD 圆环",
     ENABLE_MARKER = "启用自身定位图标",
     ENABLE_GCD = "启用 GCD 圆环",
-    LOCK_MARKER = "锁定定位图标",
     LOCK_GCD = "锁定 GCD 圆环",
-    PREVIEW_MARKER = "预览定位图标",
-    PREVIEW_GCD = "预览 GCD 圆环",
-    RESET_MARKER_POSITION = "重置图标位置",
-    RESET_GCD_POSITION = "重置 GCD 位置",
     RESET_DEFAULTS = "恢复默认",
     OVERVIEW_DESC = "点击“开始定位”同时预览并解锁，拖动任意图形即可一起定位；样式与显示条件仍可分别调整。",
     ENABLE_FROM_CARD = "请先通过工具列表中自身定位卡片的电源按钮启用模块。",
@@ -145,10 +127,8 @@ local function ChineseSimplified() return {
     TAB_OVERVIEW = "常用",
     TAB_MARKER = "定位图标",
     TAB_ANIMATION = "图标动画",
-    TAB_COLOR = "图标颜色",
     TAB_VISIBILITY = "显示条件",
     TAB_GCD = "GCD 圆环",
-    TAB_GCD_APPEARANCE = "GCD 外观",
     TAB_ADVANCED = "高级",
     STYLE = "图标样式",
     STYLE_FLOWER = "菊花图标",
@@ -190,8 +170,6 @@ local function ChineseSimplified() return {
     HIDE_VEHICLE = "载具中隐藏",
     FRAME_STRATA = "框体层级",
     FRAME_LEVEL = "框体等级",
-    ENABLED_SHORT = "开启",
-    DISABLED_SHORT = "关闭",
     SLASH_HELP = "/qsm, /qsm toggle, /qsm lock, /qsm unlock, /qsm reset, /qsm style, /qsm range",
     ENABLED = "已启用。",
     DISABLED = "已关闭。",
@@ -219,18 +197,11 @@ local function ChineseSimplified() return {
 } end
 
 local function ChineseTraditional() return {
-    VERSION_LABEL = "版本",
-    ENABLE_ADDON = "啟用模組",
     POSITION_MARKER = "自身定位圖示",
     GCD_RING = "GCD 圓環",
     ENABLE_MARKER = "啟用自身定位圖示",
     ENABLE_GCD = "啟用 GCD 圓環",
-    LOCK_MARKER = "鎖定定位圖示",
     LOCK_GCD = "鎖定 GCD 圓環",
-    PREVIEW_MARKER = "預覽定位圖示",
-    PREVIEW_GCD = "預覽 GCD 圓環",
-    RESET_MARKER_POSITION = "重置圖示位置",
-    RESET_GCD_POSITION = "重置 GCD 位置",
     RESET_DEFAULTS = "恢復預設",
     OVERVIEW_DESC = "點擊「開始定位」同時預覽並解鎖，拖曳任意圖形即可一起定位；樣式與顯示條件仍可分別調整。",
     ENABLE_FROM_CARD = "請先透過工具列表中自身定位卡片的電源按鈕啟用模組。",
@@ -250,10 +221,8 @@ local function ChineseTraditional() return {
     TAB_OVERVIEW = "常用",
     TAB_MARKER = "定位圖示",
     TAB_ANIMATION = "圖示動畫",
-    TAB_COLOR = "圖示顏色",
     TAB_VISIBILITY = "顯示條件",
     TAB_GCD = "GCD 圓環",
-    TAB_GCD_APPEARANCE = "GCD 外觀",
     TAB_ADVANCED = "進階",
     STYLE = "圖示樣式",
     STYLE_FLOWER = "菊花圖示",
@@ -295,8 +264,6 @@ local function ChineseTraditional() return {
     HIDE_VEHICLE = "載具中隱藏",
     FRAME_STRATA = "框體層級",
     FRAME_LEVEL = "框體等級",
-    ENABLED_SHORT = "開啟",
-    DISABLED_SHORT = "關閉",
     SLASH_HELP = "/qsm, /qsm toggle, /qsm lock, /qsm unlock, /qsm reset, /qsm style, /qsm range",
     ENABLED = "已啟用。",
     DISABLED = "已關閉。",
@@ -335,7 +302,9 @@ end
 local fallback
 setmetatable(active, { __index = function(_, key)
     if not fallback then fallback = English() end
-    return fallback[key]
+    -- Missing keys stay non-nil so negative UI checks do not accidentally match
+    -- an unrelated row whose optional label is nil.
+    return fallback[key] or key
 end })
 QSM.L = active
 

@@ -44,13 +44,10 @@ function mod:PrintHelp()
     PrintHelp()
 end
 
-local function HandleWhisperSlash(message)
+-- Slash discovery, loading and enabled/conflict gates belong to the resident
+-- WhisperHistoryStub. This module only executes the command it routed to us.
+function mod:HandleSlashCommand(message)
     message = tostring(message or ""):lower():match("^%s*(.-)%s*$") or ""
-    if M.conflict then M.ReportConflict() return end
-    if not M.enabled then
-        if ns.Print then ns.Print(L("DISABLED_COMMAND")) end
-        return
-    end
     if message == "read" then
         mod:MarkAllRead(false)
     elseif message == "clear" then
@@ -62,14 +59,6 @@ local function HandleWhisperSlash(message)
     else
         mod:ToggleWindow()
     end
-end
-
-local function RegisterSlashCommands()
-    if M.slashRegistered or M.conflict then return end
-    M.slashRegistered = true
-    _G.SLASH_QFXTOOLBOXWHISPER1 = "/qfw"
-    _G.SLASH_QFXTOOLBOXWHISPER2 = "/qfxwhisper"
-    SlashCmdList.QFXTOOLBOXWHISPER = HandleWhisperSlash
 end
 
 function mod:ToggleWindow()
@@ -117,7 +106,7 @@ end
 
 function mod:OnInitialize(db)
     -- Opening settings can initialize the shared ChatBar bundle while disabled.
-    -- Only OnEnable should check for a conflict and register the live commands.
+    -- Only OnEnable should check for a conflict and enable the runtime.
     M.InitializeData(db, true)
 end
 
@@ -132,7 +121,6 @@ function mod:OnEnable(db)
     M.EnsureConfig(db)
     M.InitializeData(db, false)
     M.enabled = true
-    RegisterSlashCommands()
     M.UI.EnsureFrames()
     ns.RegisterModuleEvents(M, M.EVENTS, function(event, ...)
         M.HandleEvent(event, ...)

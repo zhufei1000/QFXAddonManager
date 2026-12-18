@@ -31,9 +31,7 @@ local lastText
 local lastColorKey
 local StopTicker, RefreshTickerState
 
-local function IsSecret(value)
-    return type(issecretvalue) == "function" and issecretvalue(value) or false
-end
+local IsSecret = ns.Compat.IsSecretValue
 
 local function IsAccessibleNumber(value)
     return not IsSecret(value) and type(value) == "number"
@@ -197,6 +195,7 @@ local function UpdateRange()
     local minRange, maxRange, source = RangeLib:GetRangeInfo("target")
     local text = BuildRangeText(minRange, maxRange, source)
     if not text then
+        StopTicker()
         frame:Hide()
         return
     end
@@ -209,7 +208,7 @@ RefreshTickerState = function()
     local db = ns.GetModuleDB(KEY)
     if ConditionsAllowRuntime(db) then
         UpdateRange()
-        if not ticker and C_Timer and type(C_Timer.NewTicker) == "function" then
+        if frame:IsShown() and not ticker and C_Timer and type(C_Timer.NewTicker) == "function" then
             ticker = C_Timer.NewTicker(UPDATE_INTERVAL, UpdateRange)
         end
     else

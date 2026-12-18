@@ -82,7 +82,6 @@ ns.RegisterLocale("zhCN", {
         ["Cross"] = "十字",
         ["Skull"] = "骷髅",
         ["Master"] = "主声道",
-        ["Ambience"] = "环境音",
         ["Ready"] = "就绪",
         ["%s disabled. The feature stopped immediately; reload the UI so this child addon will not be loaded next time."] = "已关闭%s。功能已立即停用；重载界面后，该子插件下次将不再载入。",
 
@@ -340,7 +339,6 @@ ns.RegisterLocale("zhCN", {
 
         ["Preview"] = "预览",
         ["Clear"] = "清空",
-        ["Hidden"] = "隐藏",
 
         ["Mythic Plus Tools"] = "大秘境工具",
         ["Show Abbreviation"] = "显示副本简称",
@@ -373,7 +371,6 @@ ns.RegisterLocale("zhCN", {
         ["Border Settings"] = "边框设置",
         ["Border Color"] = "边框颜色",
         ["Reset Border Color"] = "恢复默认边框颜色",
-        ["Chat Edit Box"] = "聊天输入框",
         ["BigFoot World Channel"] = "大脚世界频道",
         ["Current Appearance: %s"] = "当前外观：%s",
         ["Chat Bar"] = "聊天条",
@@ -448,7 +445,6 @@ ns.RegisterLocale("zhCN", {
         ["Channel not found: %s."] = "未找到%s频道。",
         ["Click again to reload the UI."] = "再次点击可重载界面。",
         ["Show All"] = "全部显示",
-        ["Enable the QFX dark native-text chat shortcut bar."] = "启用 QFX 暗黑原生文字风聊天快捷条。",
         ["Lock Chat Bar"] = "锁定聊天条",
         ["Uncheck to drag the chat bar directly by its buttons; when locked it will not move."] = "取消勾选后，可直接按住聊天条按钮拖动；锁定后不会移动。",
         ["Block BigFoot World Channel"] = "屏蔽大脚世界频道",
@@ -471,9 +467,7 @@ ns.RegisterLocale("zhCN", {
         ["Keep Original Width"] = "保持原始长度",
         ["Left Align"] = "左对齐",
         ["Right Align"] = "右对齐",
-        ["Place the chat edit box above or below the chat bar."] = "选择输入框显示在聊天条上方或下方。",
         ["Choose whether the chat edit box follows the chat bar width, chat window width, or its original width."] = "选择输入框长度跟随聊天条、聊天框，或者保持暴雪原始长度。竖排聊天条选择跟随聊天条时，会自动使用聊天框长度。",
-        ["Align fixed-width edit boxes to the left or right edge of the chat bar."] = "输入框不跟随聊天条长度时，可与聊天条左侧或右侧对齐。",
         ["Show Icon Border"] = "显示图标边框",
         ["Show or hide the outer border around buttons."] = "显示或隐藏按钮外层颜色框。",
         ["Layout"] = "排列方向",
@@ -508,7 +502,6 @@ ns.RegisterLocale("zhCN", {
         ["NDui Thin Bar Colors"] = "NDui 细长色条颜色",
         ["Reset QFX Colors"] = "重置 QFX 颜色",
         ["Reset NDui Colors"] = "重置 NDui 颜色",
-        ["Reset This Mode Layout"] = "重置当前模式布局",
 
         ["Prefer Focus"] = "优先焦点",
         ["When focus is a friendly party/raid unit, it is used before the detected group tank."] = "当焦点是友方小队/团队单位时，优先对焦点施放；否则再寻找队伍坦克。",
@@ -601,10 +594,8 @@ ns.RegisterLocale("zhCN", {
         ["Port CD"] = "传送冷却",
         ["Keystone Port Ready"] = "已就绪",
         ["Keystone Port Cooldown"] = "冷却中",
-        ["Keystone"] = "钥匙",
         ["Dungeon"] = "地下城",
         ["Level"] = "层数",
-        ["No keystone found."] = "未找到钥匙。",
         ["Shows your own keystone immediately and exchanges party keystones through WA-KeyStGrList."] = "立即显示自己的钥匙；入队后会延迟重试同步，并在可用时读取 LibOpenRaid/LibKeystone 的队友钥匙数据。",
         ["Joined Group"] = "已加入队伍",
         ["Group Leader Keystone"] = "队长的钥匙",
@@ -612,14 +603,10 @@ ns.RegisterLocale("zhCN", {
 
 
         ["Self Marker"] = "自身位置标记",
-        ["Show preview"] = "显示预览",
-        ["Open options"] = "打开详细设置",
         ["Restore defaults"] = "恢复默认",
-        ["Independent position marker and GCD ring."] = "独立的自身定位图标与 GCD 圆环。",
         ["Position marker and GCD ring with shared positioning."] = "自身定位图标与 GCD 圆环默认一起移动，外观与显示条件可分别设置。",
         ["Position marker"] = "自身定位图标",
         ["GCD ring"] = "GCD 圆环",
-        ["Change color when out of attack range"] = "超出攻击距离变色",
         ["Out-of-range color"] = "超距颜色",
 
         -- Whisper History
@@ -725,7 +712,6 @@ ns.RegisterLocale("zhCN", {
         ["Class and Combat"] = "职业与战斗",
         ["UI and Chat"] = "界面与聊天",
         ["Utility"] = "实用工具",
-    ["Solid"] = "纯色",
     ["Raid Marker Panel"] = "团队快速标记",
     ["A movable raid marker panel with world markers, countdown, and ready check."] = "可移动的团队快速标记面板，包含地面光柱、倒数和就位确认。",
     ["Raid Markers"] = "团队标记",
@@ -752,7 +738,6 @@ ns.RegisterLocale("zhCN", {
     ["Drag a row to reorder the panel buttons. Countdown and ready check keep their place in the list while hidden."] = "拖拽行可以调整面板按钮的顺序。倒计时和就位确认隐藏时会保留在列表中的位置。",
     ["Drag a row to reorder. Locked rows stay in place."] = "按住并拖动行可以调整顺序，带锁的行保持不动。",
     ["Drag a row to reorder the buttons."] = "拖动行可以调整按钮顺序。",
-    ["Clear Marker Short"] = "清",
     ["Left-click to toggle the target marker."] = "左键：切换当前目标标记。",
     ["Right-click to toggle the matching world marker."] = "右键：切换对应的地面光柱。",
     ["Left-click to clear target markers."] = "左键：清除所有目标标记。",
@@ -856,6 +841,4 @@ ns.RegisterLocale("zhCN", {
     ["Expand the merchant item grid up to 6 columns (up to 30 items per page). The buyback button and page controls are rearranged automatically."] = "将商人商品网格扩展到最多 6 列（每页最多 30 件）。回购按钮与翻页控件会自动重排。",
     ["Columns"] = "列数",
     ["Merchant Name Font Size"] = "商品名称字号",
-    ["Grid"] = "网格",
 })
-

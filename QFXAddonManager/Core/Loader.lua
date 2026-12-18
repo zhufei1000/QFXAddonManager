@@ -2,6 +2,40 @@ local _, QFXAM = ...
 local API = QFXAM.API
 local L = QFXAM.L
 
+local function PlayerCharacterID()
+    if API.GetPlayerCharacterID then return API.GetPlayerCharacterID() end
+    -- Test fixtures may replace API wholesale before Core/API.lua is used.
+    if type(UnitGUID) == "function" then
+        local ok, guid = pcall(UnitGUID, "player")
+        if ok and type(guid) == "string" and guid ~= "" then return guid end
+    end
+    if type(UnitName) == "function" then
+        local ok, name = pcall(UnitName, "player")
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return nil
+end
+
+-- Resolve only the current character's effective state. The account aggregate
+-- (None/Some/All) is deliberately not used here: during login, mode/class
+-- application and native-change tracking must not turn another character's
+-- selection into this character's state.
+local function ReadPlayerEnabled(name, character)
+    if API.GetPlayerAddOnEnableState then return API.GetPlayerAddOnEnableState(name, character) end
+    local reader = API.ReadAddOnEnableState
+    local state
+    if reader then state = reader(name, character) else state = API.GetAddOnEnableState(name, character) end
+    if state == 2 then return true, 2 end
+    if state == 0 then return false, 0 end
+    return nil, state
+end
+
+local function WritePlayerEnabled(name, enabled, character)
+    if API.SetAddOnEnabledForPlayer then return API.SetAddOnEnabledForPlayer(name, enabled, character) end
+    if enabled then return API.EnableAddOn(name, character) end
+    return API.DisableAddOn(name, character)
+end
+
 local function IsChildAddon(name, children)
     children = children or (QFXAM.GetAddonPowerChildren and QFXAM.GetAddonPowerChildren()) or {}
     return children[name] == true
@@ -22,9 +56,11 @@ local function SetAndRememberAddonEnabled(name, enabled, restoring, children)
         QFXAM.Print(L.CLASS_BLOCKED)
         return false
     end
-    if enabled then API.EnableAddOn(name) else API.DisableAddOn(name) end
+    local character = PlayerCharacterID()
+    if API.GetPlayerCharacterID and not character then return false end
+    WritePlayerEnabled(name, enabled, character)
     -- Record only an accepted operation; a guarded addon may reject it.
-    if API.GetAddOnEnableState(name) ~= (enabled and 2 or 0) then return false end
+    if ReadPlayerEnabled(name, character) ~= enabled then return false end
     -- Dungeon/raid power changes last until the next mode apply and do not
     -- replace the manual choices used by Global Mode.
     if not restoring and QFXAM.RememberModeAddonOverride
@@ -40,6 +76,7 @@ local function SetAndRememberAddonEnabled(name, enabled, restoring, children)
 end
 
 local failedRestores = {}
+local pendingRestores = {}
 
 -- Logout can miss the last native checkbox change. Before startup restores,
 -- accept a native OFF even if the previous session saved ON. An automatic
@@ -49,19 +86,23 @@ function QFXAM.RememberNativeAddonChanges(starting)
     if not saved or not next(saved) or not QFXAM.GetAddonPowerInventory then return end
     if starting then
         if QFXAM.addonDefaultsApplied then return end
-    elseif not QFXAM.addonDefaultsApplied or QFXAM.classRulesPending then return end
+    elseif (not QFXAM.addonDefaultsApplied and not next(pendingRestores)) or QFXAM.classRulesPending then return end
     local previous = starting and QFXAM.db.addonClassState
     local installed, _, protected, children = QFXAM.GetAddonPowerInventory()
+    local character = PlayerCharacterID()
+    if API.GetPlayerCharacterID and not character then return end
+    local retry = starting and next(pendingRestores) ~= nil
     for name, manual in pairs(saved) do
         if type(manual) == "boolean" and installed[name] and not failedRestores[name]
+            and (not retry or pendingRestores[name])
+            and (starting or not pendingRestores[name])
             and not (type(previous) == "table" and previous[name])
             and not protected[name] and not children[name]
             and not (QFXAM.IsLegacyToolboxAddon and QFXAM.IsLegacyToolboxAddon(name))
             and not (QFXAM.IsAddonClassBlocked and QFXAM.IsAddonClassBlocked(name)) then
-            -- An unavailable API or a mixed character selection is not an
-            -- account-wide choice. Never turn either into a saved disable.
-            local state = API.ReadAddOnEnableState(name)
-            local enabled = state == 2
+            -- Native checkbox changes are per character. Read the effective
+            -- state for this character even when the account aggregate is Some.
+            local enabled, state = ReadPlayerEnabled(name, character)
             if (state == 0 or (not starting and state == 2)) and enabled ~= QFXAM.GetAddonModeTarget(name, manual) then
                 if not QFXAM.RememberModeAddonOverride(name, enabled) then
                     saved[name] = enabled
@@ -79,15 +120,19 @@ function QFXAM.ApplyAddonDefaults()
         QFXAM.classRulesPending = true
         return
     end
-    QFXAM.addonDefaultsApplied = true
     local saved = QFXAM.db.addonEnablement
     local defaults = not QFXAM.db.addonDefaultsInitialized and (QFXAM.DefaultAddonEnablement or {}) or {}
     if next(saved) == nil and next(defaults) == nil then
+        QFXAM.addonDefaultsApplied = true
         QFXAM.db.addonDefaultsInitialized = true
         QFXAM.seedExistingAddonEnablement = false
         return
     end
     local changed = false
+    local character = PlayerCharacterID()
+    if API.GetPlayerCharacterID and not character then return end
+    local retry = next(pendingRestores) and pendingRestores
+    pendingRestores = {}
     -- Fresh-install preset changes feed the first-run popup; user-choice
     -- restores on later launches never do.
     local appliedDefaults = {}
@@ -98,33 +143,33 @@ function QFXAM.ApplyAddonDefaults()
     for index = 1, API.GetNumAddOns() do
         local name = API.GetAddOnInfo(index)
         if name then installed[name] = true end
-        if name and name ~= QFXAM.name and not name:match("^Blizzard_") and not children[name]
+        if name and (not retry or retry[name]) and name ~= QFXAM.name and not name:match("^Blizzard_") and not children[name]
             and not (QFXAM.IsLegacyToolboxAddon and QFXAM.IsLegacyToolboxAddon(name)) then
             local desired = saved[name]
             if type(desired) ~= "boolean" then desired = defaults[name] end
             if type(desired) == "boolean" then
-                local state = API.GetAddOnEnableState(name)
+                local enabled, state = ReadPlayerEnabled(name, character)
                 local effective = QFXAM.GetAddonModeTarget and QFXAM.GetAddonModeTarget(name, desired)
                 if effective == nil then effective = desired end
                 local guarded = API.GetAddOnMetadata(name, "GuardedAddOn")
-                if guarded ~= "1" then
+                -- Some is only an account aggregate. Retry once player identity
+                -- is available instead of guessing or retrying forever here.
+                if guarded ~= "1" and (state == 0 or state == 2) then
                     if saved[name] == nil and QFXAM.seedExistingAddonEnablement then
                         -- Existing users keep their game settings during migration.
-                        saved[name] = state == 1 or state == 2
-                    elseif state == (effective and 2 or 0) or (state == 1 and saved[name] ~= nil) then
-                        -- Preserve character-specific selections in the native list.
+                        saved[name] = enabled
+                    elseif enabled == effective then
+                        -- This character's effective state already matches.
+                        -- Keep the manual/mode baselines separate from one another.
                         saved[name] = desired
                     else
                         local fromDefaults = saved[name] == nil and not QFXAM.seedExistingAddonEnablement
                             and type(defaults[name]) == "boolean"
-                        local accepted
-                        if effective ~= desired then
-                            if effective then API.EnableAddOn(name) else API.DisableAddOn(name) end
-                            accepted = API.GetAddOnEnableState(name) == (effective and 2 or 0)
-                            if accepted then saved[name] = desired end
-                        else
-                            accepted = SetAndRememberAddonEnabled(name, desired, true, children)
-                        end
+                        -- Login/mode/class restoration is character-scoped. It
+                        -- must not rewrite another character's native override.
+                        WritePlayerEnabled(name, effective, character)
+                        local accepted = ReadPlayerEnabled(name, character) == effective
+                        if accepted then saved[name] = desired end
                         if accepted then
                             changed = true
                             if fromDefaults then
@@ -134,6 +179,8 @@ function QFXAM.ApplyAddonDefaults()
                             failedRestores[name] = true
                         end
                     end
+                elseif guarded ~= "1" and (state == nil or state == 1) then
+                    pendingRestores[name] = true
                 end
             end
         end
@@ -146,12 +193,20 @@ function QFXAM.ApplyAddonDefaults()
             end
         end
     end
-    QFXAM.db.addonDefaultsInitialized = true
-    QFXAM.seedExistingAddonEnablement = false
+    if not next(pendingRestores) then
+        QFXAM.addonDefaultsApplied = true
+        QFXAM.db.addonDefaultsInitialized = true
+        QFXAM.seedExistingAddonEnablement = false
+    end
     if changed then
         -- The toolbox first-run popup reads this in the same session; it is
         -- never saved and never shown again on later launches.
-        QFXAM.defaultsNotice = (#appliedDefaults > 0) and appliedDefaults or nil
+        if #appliedDefaults > 0 then
+            if QFXAM.defaultsNotice then
+                for _, entry in ipairs(QFXAM.defaultsNotice) do appliedDefaults[#appliedDefaults + 1] = entry end
+            end
+            QFXAM.defaultsNotice = appliedDefaults
+        end
         API.SaveAddOns()
         -- Changing enablement cannot unload code already running this session.
         QFXAM.MarkReloadRequired()
@@ -166,7 +221,7 @@ function QFXAM.MarkReloadRequired()
 end
 
 local function RefreshUI()
-    if QFXAM.UI and QFXAM.UI.Refresh then QFXAM.UI.Refresh(true) end
+    if QFXAM.UI and QFXAM.UI.Refresh then QFXAM.UI.Refresh(true, "cards") end
 end
 
 local function CommitEnablement(target)
@@ -192,8 +247,10 @@ function QFXAM.SetChildAddonEnabled(parent, child, enabled)
     local targets = QFXAM.GetChildAddonPowerTargets and QFXAM.GetChildAddonPowerTargets(parent)
     if not targets or not targets[child] then return false end
     enabled = enabled and true or false
-    if enabled then API.EnableAddOn(child) else API.DisableAddOn(child) end
-    if API.GetAddOnEnableState(child) ~= (enabled and 2 or 0) then return false end
+    local character = PlayerCharacterID()
+    if API.GetPlayerCharacterID and not character then return false end
+    WritePlayerEnabled(child, enabled, character)
+    if ReadPlayerEnabled(child, character) ~= enabled then return false end
     CommitEnablement(child)
     return true
 end

@@ -49,12 +49,9 @@ local lastGCDStart
 local lastGCDEnd
 local fadeTicker
 local fadeWakeTimer
+local StartFadeTicker
 
-local function IsSecret(value)
-    if type(issecretvalue) ~= "function" then return false end
-    local ok, secret = pcall(issecretvalue, value)
-    return ok and secret == true
-end
+local IsSecret = ns.Compat.IsSecretValue
 
 local function IsAccessibleNumber(value)
     return not IsSecret(value) and type(value) == "number"
@@ -232,6 +229,10 @@ local function EnsureFrame()
         self:StopMovingOrSizing()
         SavePosition(self)
     end)
+    frame:SetScript("OnHide", StopFadeTicker)
+    frame:SetScript("OnShow", function()
+        if enabled then StartFadeTicker() end
+    end)
 end
 
 local function ShouldDisplay(db)
@@ -337,8 +338,6 @@ local function GetFadeActivity(now, fadeStart, expireAfter)
     return hasActiveFade, nextDelay
 end
 
-local StartFadeTicker
-
 local function OnFadeTick()
     if not enabled or #entries == 0 then
         StopFadeTicker()
@@ -378,30 +377,52 @@ local function OnFadeTick()
 end
 
 StartFadeTicker = function()
-    StopFadeTicker()
-    if not enabled or #entries == 0 then return end
+    if not enabled or #entries == 0 or not frame or not frame:IsShown() then
+        StopFadeTicker()
+        return
+    end
 
     local db = ns.GetModuleDB(KEY)
     local fadeEnabled, fadeStart, fadeDuration, expireAfter = GetFadeSettings(db)
-    if not fadeEnabled or not C_Timer then return end
+    if not fadeEnabled or not C_Timer then
+        StopFadeTicker()
+        return
+    end
 
     local now = SafeNow()
     if RemoveExpiredEntries(now, expireAfter) then
         RefreshDisplay()
-        if #entries == 0 then return end
+        if #entries == 0 then
+            StopFadeTicker()
+            return
+        end
     end
 
     local hasActiveFade, nextDelay = GetFadeActivity(now, fadeStart, expireAfter)
     if hasActiveFade then
         UpdateFadeAlphaOnly(now, fadeEnabled, fadeStart, fadeDuration, expireAfter)
-        if type(C_Timer.NewTicker) == "function" then
+        -- A successful cast must not cancel and recreate the ticker that is
+        -- already stepping an earlier icon through its fade.
+        if fadeWakeTimer then
+            fadeWakeTimer:Cancel()
+            fadeWakeTimer = nil
+        end
+        if not fadeTicker and type(C_Timer.NewTicker) == "function" then
             fadeTicker = C_Timer.NewTicker(FADE_REFRESH_INTERVAL, OnFadeTick)
         end
-    elseif nextDelay and type(C_Timer.NewTimer) == "function" then
-        fadeWakeTimer = C_Timer.NewTimer(math.max(MIN_FADE_TIMER_DELAY, nextDelay), function()
-            fadeWakeTimer = nil
-            StartFadeTicker()
-        end)
+    else
+        -- No icon is fading right now. Drop a ticker left over from the last
+        -- fade group, then sleep until the next icon reaches its fade point.
+        if fadeTicker then
+            fadeTicker:Cancel()
+            fadeTicker = nil
+        end
+        if nextDelay and not fadeWakeTimer and type(C_Timer.NewTimer) == "function" then
+            fadeWakeTimer = C_Timer.NewTimer(math.max(MIN_FADE_TIMER_DELAY, nextDelay), function()
+                fadeWakeTimer = nil
+                StartFadeTicker()
+            end)
+        end
     end
 end
 

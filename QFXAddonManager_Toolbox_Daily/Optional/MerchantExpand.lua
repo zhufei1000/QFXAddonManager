@@ -15,8 +15,9 @@ ns = _G.QFXAddonManagerToolboxNS or ns
 --      的槽位，再连续映射当前页的全部商品，避免原生刷新止于 10 格；
 --   3. 在移动任何东西之前先测量当前网格的真实原点与行、列间距
 --      （此时皮肤或暴雪自己做的间距调整仍生效），再用测量结果重排；
---   4. 通过 hooksecurefunc 跟在每次原生刷新之后重新绑定数据并重跑布局
---      （带防重入标记），再安排一次只处理真实错位的延迟校正，
+--   4. 通过 hooksecurefunc 跟在每次原生刷新之后重新绑定新增槽位，并在
+--      分页、容量、列数、字体或几何签名变化时重跑完整布局；首轮再安排
+--      一次只处理真实错位的延迟校正，
 --      避免与外部皮肤互相拉扯导致 tooltip 闪烁；
 --   5. 关闭商人、切到回购页或停用模块时，还原全部原生布局并隐藏
 --      扩展槽位。
@@ -46,6 +47,7 @@ local slotOriginX               -- 1 号槽相对窗口左缘的距离
 local slotOriginY               -- 1 号槽相对窗口顶缘的距离
 local columnStep                -- 相邻两列的水平间距
 local rowStep                   -- 相邻两行的垂直间距
+local lastAppliedSignature      -- 最近一次完整扩展布局对应的设置/分页/几何签名
 
 -- 锚点快照（弱键：槽位销毁后自动释放）--------------------------------------
 
@@ -240,10 +242,11 @@ local function LayoutDrifted(total, columns)
     local expectedWidth = nativeWindowWidth + math.max(0, columns - STOCK_COLUMNS) * columnStep
     if math.abs((MerchantFrame:GetWidth() or 0) - expectedWidth) > 0.5 then return true end
 
-    local probe = _G["MerchantItem" .. total]
-    if probe then
+    for index = 1, total do
+        local probe = _G["MerchantItem" .. index]
+        if not probe then return true end
         local point, target, relPoint, x, y = probe:GetPoint(1)
-        local column, row = (total - 1) % columns, math.floor((total - 1) / columns)
+        local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
         if point ~= "TOPLEFT" or target ~= MerchantFrame or relPoint ~= "TOPLEFT"
             or math.abs((x or 0) - (slotOriginX + column * columnStep)) > 0.5
             or math.abs((y or 0) - (slotOriginY - row * rowStep)) > 0.5 then
@@ -356,7 +359,7 @@ local function ApplyMerchantNameFont(fontString)
     if not fontString or not fontString.GetFont or not fontString.SetFont then return end
     local path, size, flags = fontString:GetFont()
     if not path then return end
-    if issecretvalue and issecretvalue(size) then return end
+    if ns.Compat.IsSecretValue(size) then return end
     if type(size) ~= "number" then return end
     if not originalNameFonts[fontString] then
         originalNameFonts[fontString] = { path, size, flags or "" }
@@ -599,14 +602,59 @@ local function ExpandedDimensions(db)
     return rows * columns, columns
 end
 
+local function ExpandedSignature(total, columns, db, skinned)
+    return table.concat({
+        nativePageCount or 10,
+        nativeWindowWidth or 0,
+        MERCHANT_ITEMS_PER_PAGE or 0,
+        total,
+        columns,
+        ClampedNameFontSize(db),
+        skinned and 1 or 0,
+        slotOriginX or 0,
+        slotOriginY or 0,
+        columnStep or 0,
+        rowStep or 0,
+        MerchantFrame.selectedTab or 0,
+        MerchantFrame.page or 0,
+    }, "|")
+end
+
+local function RepairExpandedLayoutIfDrifted(total, columns)
+    local gridDrifted = LayoutDrifted(total, columns)
+    local auxDrifted = AuxControlsDrifted(total, columns)
+    if not gridDrifted and not auxDrifted then return false end
+    if gridDrifted then
+        MerchantFrame:SetWidth(nativeWindowWidth + math.max(0, columns - STOCK_COLUMNS) * columnStep)
+        ArrangeSlots(total, columns)
+    end
+    RearrangeAuxControls(total, columns)
+    return true
+end
+
 local function ApplyExpandedState(total, columns)
+    local db = ActiveDB()
+    if not db then return false end
+    local skinned = SkinOwnsMerchant()
+    local signature = ExpandedSignature(total, columns, db, skinned)
+    if lastAppliedSignature == signature then
+        -- Native refreshes repopulate the page, so generated slots still need
+        -- their data rebound. The expensive page-wide layout/font/known-item
+        -- passes are only needed when their inputs or the actual geometry changed.
+        RefillMerchantSlots(total, skinned)
+        RepairExpandedLayoutIfDrifted(total, columns)
+        return false
+    end
+
     MerchantFrame:SetWidth(nativeWindowWidth + math.max(0, columns - STOCK_COLUMNS) * columnStep)
     ArrangeSlots(total, columns)
-    RefillMerchantSlots(total, SkinOwnsMerchant())
+    RefillMerchantSlots(total, skinned)
     ApplyStockMerchantNameFonts(total)
     knownItems.Refresh(total)
     RearrangeAuxControls(total, columns)
     ArmDelayedFix(total, columns)
+    lastAppliedSignature = signature
+    return true
 end
 
 local function Expand()
@@ -657,6 +705,7 @@ Collapse = function(refreshNative)
     RestoreAllMerchantNameFonts()
 
     active = false
+    lastAppliedSignature = nil
     if refreshNative ~= false then
         inNativeRefresh = true
         MerchantFrame_Update()

@@ -762,6 +762,7 @@ local folderProjects = {
     ["prat-3.0"] = 7473,
     ["premadegroupsfilter"] = 102896,
     ["qfxbeggar"] = 1679863,
+    ["qfxgearbrief"] = 1735274,
     ["qfxfocus"] = 1595263,
     ["qfxminimaptools"] = 1533519,
     ["qfxmythicrankhud"] = 1616156,

@@ -138,16 +138,30 @@ end
 
 local function Dispose(state)
     if not state then return end
-    Deactivate(state)
-    W:ClearRefreshes(state.owner)
-    for _, tab in pairs(state.tabs) do
+    local frame = state.frame
+    if frame then Deactivate(state) end
+    if state.owner ~= nil then W:ClearRefreshes(state.owner) end
+    for _, tab in pairs(state.tabs or {}) do
         if tab.pages then
-            for _, page in pairs(tab.pages) do page:Hide(); W:ClearRefreshes(page.owner) end
+            for _, page in pairs(tab.pages) do
+                page:Hide()
+                if page.owner ~= nil then W:ClearRefreshes(page.owner) end
+            end
         elseif tab.page then
-            tab.page:Hide(); W:ClearRefreshes(tab.page.owner)
+            tab.page:Hide()
+            if tab.page.owner ~= nil then W:ClearRefreshes(tab.page.owner) end
         end
         if tab.subHost then W:ClearRefreshes(tab.subHost) end
     end
+    if Host.active == state then Host.active = nil end
+    if frame then
+        -- A cached page is detached only when it is actually retired. Hiding
+        -- alone leaves the complete old tree parented to the host forever.
+        pcall(frame.SetParent, frame, nil)
+    end
+    state.frame, state.owner, state.tabs = nil, nil, nil
+    state.definition, state.info, state.selectTab = nil, nil, nil
+    state.key, state.selected, state.offsets, state.subSelections = nil, nil, nil, nil
 end
 
 function Host.Hide(parent)
@@ -167,36 +181,65 @@ function Host.Show(parent, key, embedded)
     if not info or info.OpenOptions then Host.Hide(parent); return false end
     parent.qfxToolboxPages = parent.qfxToolboxPages or {}
     local previous = parent.qfxToolboxState
+    local previousKey = previous and previous.key
     local cacheKey = key
     if info.GetSettingsCacheKey then
         cacheKey = key .. "\001" .. tostring(info.GetSettingsCacheKey(ns.GetModuleDB(key)))
     end
     local state = parent.qfxToolboxPages[cacheKey]
-    if previous and previous ~= state then Deactivate(previous) end
+    local reusable = state and state.frame and state.selectTab
+        and state.key == key and state.info == info and state.definition == info.tabs
+        and state.revision == Host.revision
+    -- Retire only cache entries that the current host cannot reuse. Alternate
+    -- ChatBar appearance keys stay cached: those trees are deterministic for
+    -- their key and are reused when the user cycles back to that appearance.
+    -- Discarding them on every key change would recreate the whole control
+    -- tree during settings edits.
+    local selectionState = (previous and previousKey == key and previous) or (reusable and state)
+    local oldTab = selectionState and selectionState.selected
+    local subSelections = selectionState and selectionState.subSelections or {}
+    local offsets = selectionState and selectionState.offsets or {}
+    if selectionState then
+        for tabKey, tab in pairs(selectionState.tabs or {}) do
+            offsets[tabKey] = offsets[tabKey] or {}
+            if tab.pages then
+                for subKey, page in pairs(tab.pages) do offsets[tabKey][subKey] = page:GetOffset() end
+            elseif tab.page then
+                offsets[tabKey].general = tab.page:GetOffset()
+            end
+        end
+    end
+    local oldPage = selectionState and selectionState.tabs and selectionState.selected
+        and selectionState.tabs[selectionState.selected] and selectionState.tabs[selectionState.selected].page
+    local offset = oldPage and oldPage.GetOffset and oldPage:GetOffset() or 0
+    local retire = {}
+    for slotKey, cached in pairs(parent.qfxToolboxPages) do
+        if cached.revision ~= Host.revision
+            or (cached == state and not reusable) then
+            parent.qfxToolboxPages[slotKey] = nil
+            retire[#retire + 1] = cached
+        end
+    end
+    local retired = {}
+    for _, cached in ipairs(retire) do
+        if not retired[cached] then
+            retired[cached] = true
+            Dispose(cached)
+        end
+    end
+    if not reusable then state = nil end
+    if previous and previous ~= state and previous.frame then Deactivate(previous) end
     parent.qfxToolboxState = state
-    if state and state.key == key and state.info == info and state.definition == info.tabs and state.revision == Host.revision then
+    if state then
         local wasShown = state.frame:IsShown()
         state.frame:Show(); Host.active = state
-        if previous and previous ~= state and previous.key == key then state.selectTab(previous.selected) end
+        if previous and previous ~= state and previousKey == key then
+            state.selectTab(oldTab and state.tabs[oldTab] and oldTab or previous.selected)
+        end
         if info.OnSettingsShow then info.OnSettingsShow() end
         if not wasShown and info.OnTabShow then info.OnTabShow(state.selected, state.tabs[state.selected].page) end
         Host.Refresh(); return true
     end
-    local selectionState = state or (previous and previous.key == key and previous)
-    local oldTab = selectionState and selectionState.selected
-    local subSelections = state and state.subSelections or {}
-    local offsets = state and state.offsets or {}
-    if state then
-        for tabKey, tab in pairs(state.tabs) do
-            offsets[tabKey] = offsets[tabKey] or {}
-            if tab.pages then
-                for subKey, page in pairs(tab.pages) do offsets[tabKey][subKey] = page:GetOffset() end
-            elseif tab.page then offsets[tabKey].general = tab.page:GetOffset() end
-        end
-    end
-    local oldPage = state and state.tabs[state.selected] and state.tabs[state.selected].page
-    local offset = oldPage and oldPage.GetOffset and oldPage:GetOffset() or 0
-    Dispose(state)
     state = { key = key, info = info, definition = info.tabs, revision = Host.revision, owner = {}, tabs = {}, subSelections = subSelections, offsets = offsets }
     parent.qfxToolboxPages[cacheKey] = state
     parent.qfxToolboxState, Host.active = state, state
