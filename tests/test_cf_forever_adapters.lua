@@ -229,6 +229,42 @@ local function CollectCards(manager, category)
 end
 local both = {"QFXSystemBar", "QFXUnitframes", "QFXMinimapTools", "QFXSkillAlerts", "PetStatusAlert"}
 local emptyRetail = session("standard", {})
+assert(not emptyRetail.Registry.GetOpenOptions("MythicRankHUD"))
+local rankPackages = {}
+for _, region in ipairs({"CN", "EU", "US", "TW", "KR"}) do
+    rankPackages["QFXMythicRankData_" .. region] = {}
+end
+local dataOnly = session("standard", rankPackages)
+assert(next(CollectCards(dataOnly, "all")) == nil and next(CollectCards(dataOnly, "single")) == nil)
+rankPackages.MythicRankHUD = {}
+local hud = session("standard", rankPackages)
+local rankCard = assert(CollectCards(hud, "raid").MythicRankHUD)
+assert(rankCard.adapted and rankCard.key == "mythicrankhud" and hud.CanExcludeModeItem(rankCard))
+assert(rankCard.titleZH == hud.L.MYTHIC_RANK_HUD_TITLE and rankCard.titleEN == "MythicRankHUD")
+assert(CollectCards(hud, "ui").MythicRankHUD and next(CollectCards(hud, "single")) == nil)
+assert(not hud.Registry.Get("QFXMythicRankHUD") and not hud.Registry.GetEmbeddedSettings("MythicRankHUD"))
+local children, parents = hud.GetAddonPowerChildren()
+for name in pairs(rankPackages) do
+    if name ~= "MythicRankHUD" then
+        assert(children[name] and parents[name] == "MythicRankHUD" and hud.Cache.addons[name].technical)
+        assert(hud.SetAddonEnabled(name, false) == false)
+    end
+end
+hud.State.search = "QFXMythicRankData_CN"
+assert(CollectCards(hud, "all").MythicRankHUD and #hud.Cache.display == 1)
+local rankCalls, slashCalls = 0, 0
+QFXMythicRankHUDManagerAPI = { OpenNativeSettings = function() rankCalls = rankCalls + 1 end }
+SLASH_QFXMYTHICRANKHUDGLOBAL1 = "/myrank"
+SlashCmdList.QFXMYTHICRANKHUDGLOBAL = function(arg) assert(arg == ""); slashCalls = slashCalls + 1 end
+assert(hud.OpenRegisteredOptions("MythicRankHUD") and rankCalls == 1 and slashCalls == 0)
+combat = true
+assert(not hud.OpenRegisteredOptions("MythicRankHUD") and rankCalls == 1 and slashCalls == 0)
+combat = false
+QFXMythicRankHUDManagerAPI = nil
+assert(hud.OpenRegisteredOptions("MythicRankHUD") and rankCalls == 1 and slashCalls == 1)
+SLASH_QFXMYTHICRANKHUDGLOBAL1, SlashCmdList.QFXMYTHICRANKHUDGLOBAL = nil, nil
+assert(not hud.OpenRegisteredOptions("MythicRankHUD"))
+
 for _, manager in ipairs({emptyRetail, absent}) do
     local recommended = CollectCards(manager, "recommended")
     local isRetail = manager == emptyRetail

@@ -42,8 +42,6 @@ A.ApplyCatalog({
       options = {{ call = "QFXTipAPI.OpenOptions" }} },
     { name = "QFXSystemBar", mode = "patch", localeNote = "SYSTEMBAR_DESCRIPTION",
       options = {{ call = "QFXSystemBarAPI.OpenNativeOptions", forward = true }} },
-    { name = "QFXMythicRankHUD", category = "raid", categories = {"ui"}, addons = { "QFXMythicRankHUD", "QFXMythicRankData_CN", "QFXMythicRankData_EU", "QFXMythicRankData_US", "QFXMythicRankData_TW", "QFXMythicRankData_KR" },
-      options = {{ call = "QFXMythicRankHUDManagerAPI.OpenNativeSettings" }, { call = "QFXMythicRankHUDManagerAPI.OpenSettings", direct = true }, { call = "QFXMythicRankHUD.OpenNativeSettings" }, { call = "QFXMythicRankHUD.OpenSettings", direct = true }} },
     { name = "QFXTalents", category = "class", addons = {"QFXTalents", "QFXTalentData", "QFXTalentData_MythicPlus", "QFXTalentData_RaidHeroic", "QFXTalentData_RaidMythic"},
       children = {
         ["QFXTalentData"] = {technical = true, adapted = true},

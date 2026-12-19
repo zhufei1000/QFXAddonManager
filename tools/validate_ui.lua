@@ -246,7 +246,9 @@ do
             return group
         end
         local reload, options = object("Button"), object("Button")
+        reload:SetSize(80, 24)
         ui.SetButtonAttention(reload, true)
+        assert(QFXGlow:IsActive(reload, "QFXAddonManager.reload"), "Missing FlipBook needs a static reload border")
         local probe = assert(reload.children[1])
         assert(not probe:IsShown() and not probe:GetScript("OnShow") and not probe:GetScript("OnSizeChanged"))
         assert(not probe.regions[1]:GetTexture() and not ui.Animations:GetButtonEffect(reload))
@@ -257,6 +259,7 @@ do
             ui.SetButtonAttention(reload, false)
         end
         assert(calls == 1 and #frames == count and not ui.Animations:GetButtonEffect(options), failure)
+        assert(not QFXGlow:IsActive(reload, "QFXAddonManager.reload"))
         assert(options:IsShown() and options:IsEnabled(), "Missing FlipBook must not disable a button")
     end
     methods.CreateAnimationGroup, ui.Animations = create, original
@@ -274,6 +277,9 @@ function hooksecurefunc(owner, key, callback)
 end
 loadConfig("UI/CurseForgeSummaries.lua"); loadConfig("UI/CurseForgeRankedSummaries.lua"); loadConfig("UI/DetailPanel.lua")
 loadConfig("UI/ReloadPrompt.lua"); loadConfig("UI/AddonModes.lua"); loadConfig("UI/ModeMaps.lua"); loadConfig("UI/MainFrame.lua")
+AM.InitDB()
+assert(AM.db.ui.openOptionsOnCardClick == false and not AM.GetOpenOptionsOnCardClick())
+AM.db.ui.openOptionsOnCardClick = true
 AM.InitDB(); AM.db.ui.lastCategory = "all"; AM.State.category = "all"; AM.Widgets.ApplyBrand()
 AM.Print = function(text) AM.lastPrint = text end
 AM.ScanAddOns = function(newDisplaySession)
@@ -1084,10 +1090,17 @@ assert(QFXGlow:GetStatus().ticking == 0, "Reduced motion must keep reload attent
 AM.reloadRequired = false; UI.UpdateReloadPrompt()
 assert(not animations:GetButtonEffect(reloadButton), "Clearing pending reload must stop its glow")
 assert(not bubble:IsShown(), "Clearing pending changes hides the callout")
-reloadButton:Click(); assert(bubble:IsVisible())
+reloadButton:Click(); assert(bubble:IsVisible() and animations:GetButtonEffect(reloadButton))
 assert(bubble.title:GetText() .. "\n" .. bubble.action:GetText() == AM.L.RELOAD_DOUBLE_CLICK)
 flushDeferred(); assert(not bubble:IsVisible(), "An idle single-click hint expires")
+assert(not animations:GetButtonEffect(reloadButton) and not reloadButton.qfxAttentionActive)
+combat = true
+reloadButton:DoubleClick()
+assert(bubble:IsVisible() and animations:GetButtonEffect(reloadButton) and not AM.reloaded)
+combat = false
 AM.reloadRequired = true; UI.UpdateReloadPrompt()
+flushDeferred()
+assert(animations:GetButtonEffect(reloadButton), "An expired combat hint must not stop pending attention")
 assert(bubble:IsVisible(), "Pending changes show a persistent callout")
 assert(bubble.action:IsShown() and bubble.title:GetText() .. "\n" .. bubble.action:GetText() == AM.L.RELOAD_PENDING_BUBBLE)
 assert(bubble:GetWidth() >= math.max(bubble.title:GetStringWidth(), bubble.action:GetStringWidth()) + 9 * W.Theme.pad)

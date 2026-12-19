@@ -10,7 +10,6 @@ QFXAM.Titles = {
     ["PetStatusAlert"] = { cn = "宠物与战士姿态提醒", en = "PetStatusAlert" },
     ["QFXTip"] = { cn = "QFX 鼠标提示", en = "QFXTip" },
     ["QFXSystemBar"] = { cn = "QFX 系统微型菜单", en = "QFXSystemBar" },
-    ["QFXMythicRankHUD"] = { cn = "QFX 大秘境排名 HUD", en = "QFX Mythic Rank HUD" },
     ["QFXBeggar"] = { cn = "乞讨者", en = "Beggar" },
     ["QFXTalents"] = { cn = "天赋推荐", en = "QFXTalents" },
     ["QfxUI_Installer"] = { cn = "QfxUI 安装器", en = "QfxUI Installer" },

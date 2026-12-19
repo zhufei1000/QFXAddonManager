@@ -90,14 +90,15 @@ function UI.SetButtonAttention(button, active, key)
     button.qfxAttentionActive = active and true or false
     if UI.Animations then
         local preset = key == OPEN_OPTIONS_GLOW_KEY and "eclipse" or "reload"
-        return UI.Animations:SetButton(button, preset, active)
+        local effect = UI.Animations:SetButton(button, preset, active)
+        if effect or preset ~= "reload" or (not active and not button.qfxAttentionStatic) then return effect end
     end
     local W = UI.GetWidgets()
     local G = QFXAM.API.GetGlow and QFXAM.API.GetGlow() or rawget(_G, "QFXGlow")
     if not G then return end
     key = key or "QFXAddonManager.reload"
     if active then
-        local static = not W:MotionAllowed()
+        local static = UI.Animations ~= nil or not W:MotionAllowed()
         if button.qfxAttentionStatic == static and G:IsActive(button, key) then return end
         button.qfxAttentionStatic = static
         local options
@@ -107,12 +108,14 @@ function UI.SetButtonAttention(button, active, key)
                 lines = 8, length = 11, thickness = 2, padding = 0, period = 2.5,
             }
         else
-            options = { style = "proc", color = W:Tokens().warmAccentHi, padding = 2, period = 1 }
+            -- The proc glow also needs FlipBook. Keep a visible static border without it.
+            options = { style = "border", color = W:Tokens().warmAccentHi, padding = 2, period = 1 }
         end
         options.key, options.static = key, static
         G:Start(button, options)
     else
         G:Stop(button, key)
+        button.qfxAttentionStatic = nil
     end
 end
 

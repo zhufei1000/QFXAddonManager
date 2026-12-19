@@ -12,6 +12,8 @@ A.ApplyCatalog({
       options = {{ keys = {"MDT", "MYTHICDUNGEONTOOLS"} }} },
     { name = "RaiderIO", mode = "patch",
       options = {{ keys = {"RaiderIO", "RAIDERIO"} }} },
+    { name = "MythicRankHUD", mode = "patch", source = "mythicrankhud",
+      options = {{ call = "QFXMythicRankHUDManagerAPI.OpenNativeSettings" }, { slash = "/myrank" }} },
     { name = "KeystoneLoot", category = "equipment", source = "keystoneloot",
       options = {{ slash = "/ksl" }} },
     { name = "WorldQuestTracker", category = "map", source = "world-quest-tracker",

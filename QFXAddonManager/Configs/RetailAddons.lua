@@ -17,6 +17,7 @@ local known = {
     ["CraftSim"] = { title = "CraftSim", category = "tool", adapted = true },
     ["sArena_Reloaded"] = { title = "sArena_Reloaded", category = "combat", adapted = true },
     ["AngryKeystones"] = { title = "AngryKeystones", category = "raid", adapted = true },
+    MythicRankHUD = { title = "MythicRankHUD", category = "raid", categories = {"ui"}, adapted = true },
     WeakAuras = { title = "WeakAuras", category = "ui", categories = {"combat"}, group = "weakauras", adapted = true },
     WeakAurasOptions = { title = "WeakAuras Options", category = "ui", categories = {"combat"}, group = "weakauras", adapted = true },
     MythicDungeonTools = { title = "Mythic Dungeon Tools", category = "raid", categories = {"map"}, group = "mdt", adapted = true },
@@ -27,6 +28,20 @@ local known = {
 for name, registration in pairs(known) do
     AM.RegisterAddon(name, registration)
 end
+
+-- The region databases are optional dependencies without the HUD's folder
+-- prefix. Establish ownership before login restores power, even without Config.
+local rankAddons = { "MythicRankHUD" }
+for _, region in ipairs({ "CN", "EU", "US", "TW", "KR" }) do
+    local name = "QFXMythicRankData_" .. region
+    AM.RegisterAddon(name, { technical = true, adapted = true })
+    rankAddons[#rankAddons + 1] = name
+end
+AM.RegisterModule("mythicrankhud", {
+    title = "MythicRankHUD", titleCN = AM.L.MYTHIC_RANK_HUD_TITLE,
+    primary = "MythicRankHUD", addons = rankAddons, requirePrimary = true,
+    category = known.MythicRankHUD.category, categories = known.MythicRankHUD.categories, adapted = true,
+})
 
 local groups = {
     {

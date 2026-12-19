@@ -29,7 +29,7 @@ local defaults = {
     ui = {
         scale = 1,
         language = "AUTO",
-        openOptionsOnCardClick = true,
+        openOptionsOnCardClick = false,
         minimap = true,
         collectMinimapButtons = false,
         minimapAngle = 225,
@@ -123,7 +123,7 @@ end
 
 function QFXAM.GetOpenOptionsOnCardClick()
     local ui = QFXAM.db and QFXAM.db.ui
-    return not ui or ui.openOptionsOnCardClick ~= false
+    return ui and ui.openOptionsOnCardClick == true or false
 end
 
 function QFXAM.SaveUIState()

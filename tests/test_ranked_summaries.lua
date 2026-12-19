@@ -90,6 +90,7 @@ end
 
 local get, metadataReads = Session(false, { outfitter = "1011204", atlas = "1115649" })
 assert(get("AstralKeys") == "Keystone Manager customized for Astral")
+assert(get("MythicRankHUD", "zhCN"):find("大秘境", 1, true) and not get("QFXMythicRankHUD"))
 assert(get("BetterBags", "zhCN") == "彻底替换魔兽世界原生背包界面，是 AdiBags 的后继插件。")
 assert(get("BetterBags", "zhTW") == "完整取代魔獸世界原生背包介面的插件，是 AdiBags 的後繼插件。")
 assert(not get("BetterBags", nil, false) and not get("ShortestPathForever"), "Only adapted cards on the current client")

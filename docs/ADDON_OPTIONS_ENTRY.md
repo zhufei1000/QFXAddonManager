@@ -12,8 +12,8 @@
 | 插件配置 | 原生窗口；只有两个例外使用独立工厂窗口 |
 
 - 选中插件不会把插件设置放进右栏。`UI.GetEmbeddedSettingsKey` 恒为 `nil`。
-- 缩放下拉左侧的“点击卡片打开设置”默认开启，保存在 `QFXAddonManagerDB.ui.openOptionsOnCardClick`。它仅控制已适配插件和内置工具，关闭后从右栏打开设置。未适配卡片始终只选中并显示详情。
-- “小地图按钮管理”从开关设置移到顶部“点击卡片打开设置”右侧；缩放与语言下拉顺移，保留原间距及顶部对齐。开关继续使用 `ui.collectMinimapButtons`，默认关闭，沿用启用确认、收拢插件冲突检查及战斗限制。
+- 缩放下拉左侧的“自动打开设置”默认关闭，保存在 `QFXAddonManagerDB.ui.openOptionsOnCardClick`。它仅控制已适配插件和内置工具，关闭后从右栏打开设置。未适配卡片始终只选中并显示详情。
+- “小地图按钮管理”从开关设置移到顶部“自动打开设置”右侧；缩放与语言下拉顺移，保留原间距及顶部对齐。开关继续使用 `ui.collectMinimapButtons`，默认关闭，沿用启用确认、收拢插件冲突检查及战斗限制。
 - 卡片或右栏按钮打开暴雪设置面板时，主窗口自动收为折叠条。关闭暴雪设置后折叠条仍保留，展开时回到当前插件列表和选中项。原生独立窗口、专属页和内置工具沿用各自的打开方式。
 - 未适配插件右栏可保存一条打开配置的斜杠命令，例如 `/myaddon config`。命令按真实主目录保存在 `QFXAddonManagerDB.addonOptionsCommands`，清空即删除。仅从右栏“打开设置”显式执行，沿用战斗、职业、按需载入和重入保护。仅调用已注册的插件命令，已适配项目优先使用原生入口。
 - 没有原生设置入口且允许填写命令的未适配插件，在空输入框上方显示“一键打开设置”和保存方法。羽笔和文字直接显示在右栏底色上。金色光点沿输入框四边顺时针移动，每 2.8 秒一圈。只有上下两段拖尾淡出，光点经过左右两边和转角时持续可见。点击引导或输入框即可输入插件自己的斜杠命令，按回车保存后点击“打开设置”。框内示例只供参考，不写入存档或自动执行。清空并保存后引导恢复。六个原生动画组随引导复用，普通刷新不重播，滚出视口、拖动或隐藏时停止，战斗中隐藏，关闭动态效果时静态显示。
@@ -30,7 +30,7 @@
 
 | 入口 | 显示条件 | 效果 |
 | --- | --- | --- |
-| `reload` | 有待重载改动且未在应用模式 | 金色双星沿边框环绕，每圈 1.92 秒 |
+| `reload` | 与重载气泡同步显示和隐藏，含单击提示、战斗拦截和重载中。应用模式时一并隐藏 | 金色双星沿边框环绕，每圈 1.92 秒。缺少 FlipBook 时显示静态金色边框 |
 | `eclipse` | “打开设置”按钮可见、有可用入口且不在战斗中，与点击卡片自动打开的开关无关 | 冰火交锋，橙蓝光束从两侧向中心交汇，每轮 1.92 秒 |
 | `BindQuill` | 未适配插件的命令为空且允许输入 | 羽笔浮动，金色流星沿输入框四边移动 |
 | `BindBubble` | 重载、模式或职业编辑气泡出现 | 由工厂在 0.22 秒内上浮 5 个界面单位并淡入 |
@@ -96,7 +96,7 @@
 | QFXSkillAlerts | `QFXSkillAlertsNS.UI.MainFrame:Open()`（独立配置包自行渲染） |
 | QFXUnitframes | `QFXUnitframesManagerAPI.OpenNativeConfig()` |
 | QFXfocus | `QFXfocusAPI.OpenNativeConfig()` |
-| QFXMythicRankHUD | `QFXMythicRankHUDManagerAPI.OpenNativeSettings()` |
+| MythicRankHUD（正式服） | `QFXMythicRankHUDManagerAPI.OpenNativeSettings()`，入口缺失时调用 `/myrank`。五个地区的 `QFXMythicRankData_*` 只作为技术数据包合并。 |
 | PetStatusAlert | `PetStatusAlert.OpenOptionsFrame()` |
 | QFXTip | `QFXTipAPI.OpenOptions()` |
 | QFXMinimapTools | `QFXMinimapTools_ToggleOptions()` |
