@@ -783,7 +783,7 @@ ns.RegisterLocale("zhCN", {
     ["Set Viewer"] = "套装显示",
     ["Reveal the hidden Sets tab in the Adventure Journal."] = "显示冒险手册中默认隐藏的“套装”页签。",
     ["Macro UI Enhancement"] = "宏窗口扩展",
-    ["Enlarge the macro window and add a search box to the macro icon picker (spells, items, and gear sets)."] = "放大宏界面，每行显示更多宏图标，并为图标选择框添加法术、物品与套装搜索。",
+    ["Show 10 macros per row, expand the editor, and search icons by spell, item, or gear set. Reload to change the layout after opening Macros."] = "每行显示 10 个宏，扩大正文编辑区，支持按法术、物品和套装搜索图标。打开过宏窗口后，切换布局需重载界面。",
     ["Search spells, items, and gear sets"] = "搜索法术、物品与套装",
     ["Close"] = "关闭",
     ["Built-in: Raid Warning"] = "内置：团队警报",

@@ -84,7 +84,7 @@ def check():
     for test in ("test_ranked_options", "test_ranked_summaries", "test_native_catalog", "test_cf_forever_adapters",
                  "test_addon_options_commands", "test_manager_refresh", "test_minimap_buttons", "test_auto_quest",
                  "test_retail_1217", "test_whisper_history", "test_native_addon_list",
-                 "test_addon_state_semantics"):
+                 "test_addon_state_semantics", "test_macro_save", "test_macro_grid", "test_macro_drag"):
         subprocess.run([lua, "tests/" + test + ".lua"], check=True, cwd=ROOT)
     print(f"Verified {syntax_count} Lua files and UI behavior in three languages")
 

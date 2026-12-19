@@ -5,11 +5,8 @@ local _, ns = ...
 -- 宏界面优化
 --
 -- 在暴雪宏窗口和"选择宏图标"弹窗上做两件事：
---   1. 放大宏窗口：338x424 -> 508x564，宏列表每行 6 -> 10 个，正文编辑
---      区同步加宽加高。首次启用前先抓取窗口与各分区的原生几何快照，之
---      后的放大/还原都基于快照推导，不写死任何暴雪布局数值——客户端改
---      版布局也不受影响。增高量按暴雪自己的网格度量（36px 按钮 + 13px
---      间距）折算成列表区多显示两行，剩余高度给正文区。
+--   1. 放大窗口和正文区。暴雪创建按钮后只调整显示位置，保留原生
+--      六列数据布局、选择索引、点击、拖动和保存逻辑。
 --   2. 图标搜索：宏图标弹窗是暴雪共享模板 IconSelectorPopupFrameTemplate，
 --      名称输入框与"选择图标"标签之间有一条空档，把搜索框放在这条空档
 --      上；按法术书/装备套装名称、图标路径或图标 ID 过滤图标网格。装备
@@ -18,27 +15,25 @@ local _, ns = ...
 --      自动显示套装图标），套装宏可以全程搜着做。
 --
 -- 实现说明：
---   * 宏窗口是按需加载的暴雪模块，挂载等 Blizzard_MacroUI 加载完成；
---   * 挂钩只安装一次，所有回调实时读模块开关；停用时窗口按快照还原、
---     搜索框隐藏并恢复暴雪默认图标数据源。
+--   * 启用后在脱战时预载 Blizzard_MacroUI，只准备隐藏窗口，不打开它；
+--   * 挂钩只安装一次。十列视图一旦初始化，布局切换需重载。
+--     搜索框仍可独立隐藏并恢复暴雪默认图标数据源。
 
 local KEY = "macro_enhance"
 
--- 暴雪原生网格度量：宏按钮 36px，OnLoad 设定的列/行间距 13px。
-local BUTTON_EXTENT = 36
-local GRID_SPACING = 13
-local EXTRA_ROWS = 2
-
 local GROW_WIDTH = 170
-local SELECTOR_GROW = EXTRA_ROWS * (BUTTON_EXTENT + GRID_SPACING)
+local SELECTOR_GROW = 98
 local EDITOR_GROW = 42
-local TARGET_STRIDE = 10
+local COLUMNS = 10
+local COLUMN_STEP, ROW_STEP = 47, 49
+local gridBox, hookedBox, gridPending
+local preloadAttempted = false
 
 local hooksInstalled = false
 local layoutSnapshot
-local layoutApplied
+local layoutApplied = false
 local layoutPending = false
-local gridSnapshots = setmetatable({}, { __mode = "k" })
+local iconSearch, iconFilter, popupOpen
 local LAYOUT_EVENT_OWNER = KEY .. "_layout"
 local OnEvent
 
@@ -48,7 +43,7 @@ end
 
 local function IsEnabled()
     local db = ns.GetModuleDB(KEY)
-    return db and db.enabled == true
+    return db ~= nil and db.enabled == true
 end
 
 local function Trim(value)
@@ -65,7 +60,7 @@ end
 -- 上，跟随父锚点移动，只需要调尺寸。
 local function GetLayoutParts()
     return {
-        { frame = MacroFrame.MacroSelector, growWidth = true, growHeight = SELECTOR_GROW, isSelector = true },
+        { frame = MacroFrame.MacroSelector, isSelector = true },
         { frame = MacroHorizontalBarLeft, growWidth = true },
         { frame = MacroFrameSelectedMacroBackground },
         { frame = MacroFrameSelectedMacroName, growWidth = true },
@@ -85,6 +80,7 @@ local function CaptureSnapshot()
         if frame and frame.GetWidth then
             local point, relTo, relPoint, x, y = frame:GetPoint(1)
             snapshot.parts[index] = {
+                scale = part.isSelector and frame:GetScale() or nil,
                 width = frame:GetWidth(),
                 height = frame:GetHeight(),
                 point = point,
@@ -98,37 +94,154 @@ local function CaptureSnapshot()
     return snapshot
 end
 
--- 原生 Init 创建按钮初始化闭包；不能为了改列数清空 initialized 并重跑。
--- 在原生 OnShow 完成初始化后，只调整既有 GridView 的布局参数，保留
--- 视图、数据源、按钮初始化器和选择回调，不由插件重新构造这些对象。
-local function ApplySelectorGrid(enabled)
-    local selector = MacroFrame and MacroFrame.MacroSelector
-    local scrollBox = selector and selector.ScrollBox
-    local view = scrollBox and scrollBox.GetView and scrollBox:GetView()
-    if not view or not view.SetStride or not view.GetStride or not view.GetPadding then return end
-    local padding = view:GetPadding()
-    if not padding or not padding.GetHorizontalSpacing or not padding.SetHorizontalSpacing then return end
+-- 已初始化的列表不能从插件栈改变逻辑尺寸，否则 OnSizeChanged 可能
+-- 经 FullUpdate 和 RunSetup 写入原生按钮索引。此时只等比放大。
+local function ScaleSelector(frame, saved)
+    if not saved.point or saved.width <= 0 or saved.height <= 0 then return end
+    local scale = saved.scale + math.min(GROW_WIDTH / saved.width, SELECTOR_GROW / saved.height)
+    local x = saved.x * saved.scale + (GROW_WIDTH - saved.width * (scale - saved.scale)) / 2
+    local y = saved.y * saved.scale - (SELECTOR_GROW - saved.height * (scale - saved.scale)) / 2
+    frame:SetScale(scale)
+    frame:ClearAllPoints()
+    frame:SetPoint(saved.point, saved.relTo, saved.relPoint, x / scale, y / scale)
+end
 
-    local saved = gridSnapshots[view]
-    if not saved then
-        if not enabled then return end
-        saved = { stride = view:GetStride(), spacing = padding:GetHorizontalSpacing() }
-        gridSnapshots[view] = saved
+local function Readable(value)
+    if issecretvalue and issecretvalue(value) then return false end
+    return not canaccessvalue or canaccessvalue(value)
+end
+
+local function CanPosition(frame, combat)
+    if not Readable(frame) then return false end
+    if frame.IsForbidden then
+        local forbidden = frame:IsForbidden()
+        if not Readable(forbidden) or forbidden ~= false then return false end
+    elseif combat then
+        return false
     end
-    if saved.applied == enabled then return end
+    if not combat then return true end
+    if not frame.IsProtected or not frame.CanChangeProtectedState then return false end
+    local protected = frame:IsProtected()
+    if not Readable(protected) or protected ~= false then return false end
+    local canChange = frame:CanChangeProtectedState()
+    return Readable(canChange) and canChange == true
+end
 
-    if enabled then
-        local usable = selector:GetWidth() - padding:GetLeft() - padding:GetRight() - 18
-        local spacing = math.floor((usable - TARGET_STRIDE * BUTTON_EXTENT) / (TARGET_STRIDE - 1))
-        view:SetStride(TARGET_STRIDE)
-        padding:SetHorizontalSpacing(math.max(2, math.min(spacing, 24)))
+-- MacroFrame 的 OnLoad 先初始化标签，随后才会分发 ADDON_LOADED。
+-- 移动插件在首次接入时就决定使用普通鼠标事件还是原生安全拖动条。
+-- 若等顶部菜单稍后挂载安全子帧，前者可能已选中普通拖动路径。
+local dragHookInstalled, dragCheckDone
+local function PrepareMacroDrag(frame)
+    if dragCheckDone or not frame or frame ~= MacroFrame then return end
+    dragCheckDone = true
+    -- 图标弹窗在宏主窗之后加载。若它已存在，不能再改变拖动路径。
+    if MacroPopupFrame or InCombatLockdown() or not CanPosition(frame, false) or frame:IsShown()
+        or not frame.MacroSelector or not frame.IsProtected then return end
+    local protected = frame:IsProtected()
+    if not Readable(protected) or protected ~= false then return end
+
+    -- 其他入口可能早于 PLAYER_LOGIN 加载宏窗口，此时只读已有偏好，
+    -- 不提前创建运行数据库或改变开关。
+    if ns.db then
+        if not IsEnabled() then return end
     else
-        view:SetStride(saved.stride)
-        padding:SetHorizontalSpacing(saved.spacing)
+        local saved = ns.Builtin and ns.Builtin.savedDB
+        local modules = type(saved) == "table" and saved.modules
+        local settings = type(modules) == "table" and modules[KEY]
+        local enabled = ns.GetModuleDefaults(KEY).enabled
+        if type(settings) == "table" and settings.enabled ~= nil then enabled = settings.enabled end
+        if enabled ~= true then return end
+        if manager.IsToolboxClassBlocked and manager.IsToolboxClassBlocked(KEY) then return end
     end
-    saved.applied = enabled
-    -- FullUpdate 只重新测量/排列已有视图，不调用选择器 Init，也不替换数据源。
-    scrollBox:FullUpdate(true)
+
+    -- 只给宏主窗挂一个无绘制、无鼠标输入的安全子帧。不要挂到
+    -- MacroSelector 或 ScrollBox，否则战斗中的十列排版也可能受保护。
+    local child = CreateFrame("Frame", nil, frame, "SecureHandlerBaseTemplate")
+    child:SetSize(1, 1)
+    child:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+end
+
+local function WatchMacroCreation()
+    if dragHookInstalled or MacroFrame or InCombatLockdown() then return end
+    if type(PanelTemplates_SetNumTabs) ~= "function" or type(hooksecurefunc) ~= "function"
+        or not ns.Compat or not ns.Compat.IsAddOnLoaded or not ns.Compat.IsAddOnLoaded("BlizzMove") then return end
+    hooksecurefunc("PanelTemplates_SetNumTabs", PrepareMacroDrag)
+    dragHookInstalled = true
+end
+
+local function DeferGrid(combat)
+    if not combat or gridPending then return end
+    gridPending = true
+    ns.RegisterEvent("PLAYER_REGEN_ENABLED", LAYOUT_EVENT_OWNER, OnEvent)
+end
+
+-- ScrollBox 在 Update 中完成按钮复用和初始化。检查整批后只改显示，
+-- 不读写 selectionIndex，不改父级、显隐、脚本和数据源。按钮会复用，
+-- 每次滚动都要重新判断保护状态，不能沿用上次的检查结果。
+local buttonScales = {}
+local function PositionMacroButtons(box)
+    if not gridBox or box ~= gridBox then return end
+    local combat = InCombatLockdown()
+    if not CanPosition(box, combat) then return DeferGrid(combat) end
+    if not box:GetView() then return end
+    local first = box:GetDataIndexBegin()
+    if not Readable(first) then return DeferGrid(combat) end
+    if not first or first < 1 then return end
+    local offset = box:GetDerivedScrollOffset()
+    local boxScale = box:GetScale()
+    if not Readable(offset) or type(offset) ~= "number" or not Readable(boxScale)
+        or type(boxScale) ~= "number" or boxScale <= 0 then
+        return DeferGrid(combat)
+    end
+    local buttons = box:GetFrames()
+    if not Readable(buttons) or type(buttons) ~= "table"
+        or (canaccesstable and not canaccesstable(buttons)) then return DeferGrid(combat) end
+    for i, button in ipairs(buttons) do
+        if not CanPosition(button, combat) then return DeferGrid(combat) end
+        local current = button:GetScale()
+        if not Readable(current) or type(current) ~= "number" then return DeferGrid(combat) end
+        buttonScales[i] = current
+    end
+    local scale = 1 / boxScale
+    for i, button in ipairs(buttons) do
+        local slot = first + i - 2
+        local x = 5 + (slot % COLUMNS) * COLUMN_STEP
+        local y = offset - 5 - math.floor(slot / COLUMNS) * ROW_STEP
+        if math.abs(buttonScales[i] - scale) > 0.0001 then button:SetScale(scale) end
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", box, "TOPLEFT", x, y)
+    end
+end
+
+local function PrepareSelector(frame, saved)
+    local box = frame.ScrollBox
+    local limits = Constants and Constants.MacroConsts
+    if not box or not box.GetView or box:GetView() or not box.GetFrames
+        or not box.GetDerivedScrollOffset or not box.GetDataIndexBegin
+        or not box.Update or not box.GetScale or not box.SetScale or not hooksecurefunc or not limits
+        or limits.MAX_ACCOUNT_MACROS ~= 120 or (limits.MAX_CHARACTER_MACROS or 31) > 30
+        or math.abs(saved.width - 319) > 0.5 or math.abs(saved.height - 146) > 0.5 or saved.scale ~= 1
+        or box:GetScale() ~= 1 or not frame.GetStride or frame:GetStride() ~= 6
+        or not frame.GetButtonHeight or frame:GetButtonHeight() ~= 36
+        or not frame.GetButtonWidth or frame:GetButtonWidth() ~= 36 then
+        ScaleSelector(frame, saved)
+        return
+    end
+
+    -- 120 个位置按原生六列有 20 行，十列有 12 行。显示 5 行需要滚动
+    -- 7 行，因此给原生视图预留 20 - 7 = 13 行。滚轮和滚动条仍由暴雪驱动。
+    -- 在第一次创建视图之前设置视口，按钮反向缩放后仍为 36 像素。
+    local height = saved.height + SELECTOR_GROW
+    local nativeRows = math.ceil(limits.MAX_ACCOUNT_MACROS / frame:GetStride())
+    local displayRows = math.ceil(limits.MAX_ACCOUNT_MACROS / COLUMNS)
+    local logicalHeight = height + (nativeRows - displayRows) * ROW_STEP
+    if hookedBox ~= box then
+        hooksecurefunc(box, "Update", PositionMacroButtons)
+        hookedBox = box
+    end
+    gridBox = box
+    frame:SetSize(saved.width + GROW_WIDTH, height)
+    box:SetScale(height / logicalHeight)
 end
 
 local function EnlargeLayout(snapshot)
@@ -136,12 +249,14 @@ local function EnlargeLayout(snapshot)
 
     for index, part in ipairs(GetLayoutParts()) do
         local frame, saved = part.frame, snapshot.parts[index]
-        if frame and saved then
+        if frame and saved and part.isSelector then
+            PrepareSelector(frame, saved)
+        elseif frame and saved then
             frame:SetSize(
                 saved.width + (part.growWidth and GROW_WIDTH or 0),
                 saved.height + (part.growHeight or 0))
             -- 直接挂在窗口上、且位于列表区下方的分区，补偿列表区的增高
-            if saved.relTo == MacroFrame and not part.isSelector and saved.point then
+            if saved.relTo == MacroFrame and saved.point then
                 frame:ClearAllPoints()
                 frame:SetPoint(saved.point, saved.relTo, saved.relPoint, saved.x, saved.y - SELECTOR_GROW)
             end
@@ -155,7 +270,15 @@ local function RestoreLayout(snapshot)
     for index, part in ipairs(GetLayoutParts()) do
         local frame, saved = part.frame, snapshot.parts[index]
         if frame and saved then
-            frame:SetSize(saved.width, saved.height)
+            if part.isSelector and gridBox then
+                gridBox:SetScale(1)
+                gridBox = nil
+                frame:SetSize(saved.width, saved.height)
+            elseif part.isSelector then
+                frame:SetScale(saved.scale)
+            else
+                frame:SetSize(saved.width, saved.height)
+            end
             if saved.point then
                 frame:ClearAllPoints()
                 frame:SetPoint(saved.point, saved.relTo, saved.relPoint, saved.x, saved.y)
@@ -165,30 +288,20 @@ local function RestoreLayout(snapshot)
 end
 
 local function ApplyLiveLayout()
-    if not MacroFrame then return end
     local enabled = IsEnabled()
-    if layoutApplied == enabled then
-        if InCombatLockdown() and enabled then
-            -- 父窗口已放大，但原生子视图可能刚在战斗中首次创建。
-            -- 脱战时仍需检查网格；不能因父窗口尺寸相同而丢掉这次应用。
-            layoutPending = true
-            ns.RegisterEvent("PLAYER_REGEN_ENABLED", LAYOUT_EVENT_OWNER, OnEvent)
-            return
-        end
-        if not InCombatLockdown() then ApplySelectorGrid(enabled) end
-        layoutPending = false
-        ns.UnregisterEvent("PLAYER_REGEN_ENABLED", LAYOUT_EVENT_OWNER)
-        return
-    end
-    -- 编辑区重排可能触发原生文本脚本。
-    -- 战斗中只保留已应用的布局，避免污染 OnHide -> SaveMacro 的保存路径。
-    if InCombatLockdown() then
-        layoutPending = true
+    local needsLayout = enabled ~= layoutApplied
+    local needsSearch = popupOpen and iconSearch and iconSearch:IsShown() ~= enabled
+    layoutPending = InCombatLockdown() and (needsLayout or needsSearch or (enabled and not hooksInstalled))
+    if layoutPending or gridPending then
         ns.RegisterEvent("PLAYER_REGEN_ENABLED", LAYOUT_EVENT_OWNER, OnEvent)
         return
     end
-    layoutPending = false
     ns.UnregisterEvent("PLAYER_REGEN_ENABLED", LAYOUT_EVENT_OWNER)
+    -- 切换开关时若正在编辑，等原生 OnHide 完成保存后再动编辑区。
+    if not MacroFrame or not needsLayout or MacroFrame:IsShown() then return end
+    -- 已创建视图后改回尺寸同样会触发 FullUpdate。此时保留当前布局到
+    -- 重载，搜索开关仍即时生效。
+    if gridBox and gridBox:GetView() then return end
     if enabled then
         if not layoutSnapshot then layoutSnapshot = CaptureSnapshot() end
         EnlargeLayout(layoutSnapshot)
@@ -196,14 +309,13 @@ local function ApplyLiveLayout()
         RestoreLayout(layoutSnapshot)
     end
     layoutApplied = enabled
-    ApplySelectorGrid(enabled)
 end
 
 -- ---------------------------------------------------------------------------
 -- 图标搜索
 -- ---------------------------------------------------------------------------
 
--- 图标名称索引：icon -> { 小写名称... }，弹窗每次显示时重建。
+-- 图标名称索引：icon -> { 小写名称... }，数据变化后首次搜索时重建。
 local iconNames = {}
 local iconNamesDirty = true
 
@@ -316,42 +428,44 @@ local function CollectMatchingIcons(popup, query)
     return results
 end
 
-local function RestoreDefaultIconList(popup)
-    if not popup.IconSelector then return end
-    popup.IconSelector:SetSelectionsDataProvider(
-        function(index) return popup:GetIconByIndex(index) end,
-        function() return popup:GetNumIcons() end)
-    popup.IconSelector:UpdateSelections()
-end
-
+-- 这里只操作图标弹窗的列表。未搜索时保留暴雪创建的回调，清空时只
+-- 撤销自己仍在使用的过滤结果，避免覆盖原生 Update 刚换上的数据源。
 local function RefreshIconList(popup)
-    if InCombatLockdown() then return end
-    if not popup or not popup.IconSelector or not popup.iconDataProvider then return end
-    local search = popup.QFXIconSearch
-    if not search then return end
+    if not popupOpen or InCombatLockdown() or not iconSearch or not popup then return end
+    local selector = popup.IconSelector
+    if not selector then return end
+    if iconFilter and selector.getSelectionByIndex ~= iconFilter.getIcon then
+        iconFilter = nil
+    end
 
-    if not IsEnabled() then
-        search:Hide()
-        RestoreDefaultIconList(popup)
+    local enabled = IsEnabled()
+    iconSearch:SetShown(enabled)
+    local query = enabled and Trim(iconSearch:GetText()) or ""
+    if query == "" or not popup.iconDataProvider then
+        if iconFilter then
+            local original = iconFilter
+            iconFilter = nil
+            selector:SetSelectionsDataProvider(original.getSelectionByIndex, original.getNumSelections)
+        end
         return
     end
 
-    search:Show()
-    local query = Trim(search:GetText())
-    if query == "" then
-        RestoreDefaultIconList(popup)
-        return
+    if not iconFilter then
+        if not selector.getSelectionByIndex or not selector.getNumSelections then return end
+        iconFilter = {
+            getSelectionByIndex = selector.getSelectionByIndex,
+            getNumSelections = selector.getNumSelections,
+        }
     end
-
-    popup.QFXIconFilterList = CollectMatchingIcons(popup, query)
-    popup.IconSelector:SetSelectionsDataProvider(
-        function(index) return popup.QFXIconFilterList[index] end,
-        function() return #popup.QFXIconFilterList end)
-    popup.IconSelector:UpdateSelections()
+    RebuildIconNames()
+    local icons = CollectMatchingIcons(popup, query)
+    iconFilter.getIcon = function(index) return icons[index] end
+    -- SetSelectionsDataProvider 内部已经调用 UpdateSelections。
+    selector:SetSelectionsDataProvider(iconFilter.getIcon, function() return #icons end)
 end
 
 local function EnsureIconSearch(popup)
-    if popup.QFXIconSearch then return popup.QFXIconSearch end
+    if iconSearch then return iconSearch end
     local borderBox = popup.BorderBox
     if not borderBox then return nil end
 
@@ -363,7 +477,7 @@ local function EnsureIconSearch(popup)
     -- HookScript 追加在 SearchBoxTemplate 自身的脚本之后：占位文字由模板
     -- 脚本维护（含 Esc 清空），这里只负责按新内容重刷图标列表。
     search:HookScript("OnTextChanged", function() RefreshIconList(popup) end)
-    popup.QFXIconSearch = search
+    iconSearch = search
     return search
 end
 
@@ -376,46 +490,52 @@ local function InstallHooks()
     if hooksInstalled or not MacroFrame or not MacroPopupFrame then return end
     hooksInstalled = true
 
-    MacroFrame:HookScript("OnShow", ApplyLiveLayout)
-    -- 初次父窗口 OnShow 时子选择器可能还没有视图；让暴雪先创建，再改布局。
-    if MacroFrame.MacroSelector then
-        MacroFrame.MacroSelector:HookScript("OnShow", ApplyLiveLayout)
-    end
+    MacroFrame:HookScript("OnHide", ApplyLiveLayout)
 
     MacroPopupFrame:HookScript("OnShow", function(popup)
         if InCombatLockdown() then return end
-        RebuildIconNames()
-        local search = EnsureIconSearch(popup)
+        local search = IsEnabled() and EnsureIconSearch(popup)
         if search then search:SetText("") end
+        popupOpen = true
         RefreshIconList(popup)
+    end)
+    MacroPopupFrame:HookScript("OnHide", function()
+        popupOpen = false
+        iconFilter = nil
+        if iconSearch then iconSearch:Hide() end
     end)
     -- 弹窗每次重建图标列表后重新套用过滤；类型下拉（全部/法术/物品）会
     -- 更换数据源内容，也一并重刷。
     if type(MacroPopupFrame.Update) == "function" then
-        hooksecurefunc(MacroPopupFrame, "Update", function(popup) RefreshIconList(popup) end)
+        hooksecurefunc(MacroPopupFrame, "Update", RefreshIconList)
     end
     if type(MacroPopupFrame.SetIconFilter) == "function" then
-        hooksecurefunc(MacroPopupFrame, "SetIconFilter", function(popup) RefreshIconList(popup) end)
+        hooksecurefunc(MacroPopupFrame, "SetIconFilter", RefreshIconList)
     end
 end
 
-local function RestoreNow()
-    ApplyLiveLayout()
-    if MacroPopupFrame and MacroPopupFrame.QFXIconSearch then
-        RefreshIconList(MacroPopupFrame)
+local function ApplySettings()
+    if IsEnabled() then
+        -- 登录或运行中启用时只尝试一次。载入会同步触发 ADDON_LOADED，
+        -- 因此先置标志。失败时仍可等玩家用原生入口载入，不主动打开窗口。
+        if not MacroFrame and not preloadAttempted and not InCombatLockdown()
+            and ns.Compat and ns.Compat.LoadAddOn then
+            WatchMacroCreation()
+            preloadAttempted = true
+            ns.Compat.LoadAddOn("Blizzard_MacroUI")
+        end
+        InstallHooks()
     end
+    ApplyLiveLayout()
+    RefreshIconList(MacroPopupFrame)
 end
 
 OnEvent = function(event, name)
     if event == "ADDON_LOADED" then
-        -- 推迟一帧，等暴雪模块自身的 OnLoad 先完成
+        -- ADDON_LOADED 时 OnLoad 已完成，在第一次打开前调整隐藏窗口。
         if name == "Blizzard_MacroUI" then
             InstallHooks()
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0, ApplyLiveLayout)
-            else
-                ApplyLiveLayout()
-            end
+            ApplyLiveLayout()
         end
     elseif event == "PLAYER_LOGIN" then
         InstallHooks()
@@ -425,19 +545,19 @@ OnEvent = function(event, name)
         -- The cached icon/name index is only invalidated by data that can
         -- actually change its source lists, not by every macro popup opening.
         iconNamesDirty = true
-        if MacroPopupFrame and MacroPopupFrame:IsShown() and MacroPopupFrame.QFXIconSearch then
-            RebuildIconNames()
-            RefreshIconList(MacroPopupFrame)
+        RefreshIconList(MacroPopupFrame)
+    elseif event == "PLAYER_REGEN_ENABLED" and (layoutPending or gridPending) then
+        if gridPending then
+            gridPending = nil
+            if gridBox then PositionMacroButtons(gridBox) end
         end
-    elseif event == "PLAYER_REGEN_ENABLED" and layoutPending then
-        InstallHooks()
-        RestoreNow()
+        ApplySettings()
     end
 end
 
 ns.RegisterModule(KEY, {
     titleKey = "Macro UI Enhancement",
-    descKey = "Enlarge the macro window and add a search box to the macro icon picker (spells, items, and gear sets).",
+    descKey = "Show 10 macros per row, expand the editor, and search icons by spell, item, or gear set. Reload to change the layout after opening Macros.",
     categoryToggleOnly = true,
     defaults = ns.GetModuleDefaults(KEY),
     OnEnable = function()
@@ -449,9 +569,7 @@ ns.RegisterModule(KEY, {
                 "SPELLS_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED",
                 "EQUIPMENT_SETS_CHANGED" }, OnEvent)
         end
-        InstallHooks()
-        -- 停用期间快照已还原为原生几何，重新启用时需要再放大一次
-        ApplyLiveLayout()
+        ApplySettings()
     end,
     OnDisable = function()
         if ns.UnregisterModuleEvents then
@@ -459,18 +577,12 @@ ns.RegisterModule(KEY, {
                 "SPELLS_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED",
                 "EQUIPMENT_SETS_CHANGED" })
         end
-        RestoreNow()
+        ApplySettings()
     end,
-    ApplySettings = function()
-        -- Core 会在 OnEnable/OnDisable 之后统一调用 ApplySettings；用实时
-        -- 开关分流，避免禁用状态仍响应加载事件或重复布局。
-        if IsEnabled() then
-            InstallHooks()
-            ApplyLiveLayout()
-        else
-            RestoreNow()
-        end
-    end,
+    ApplySettings = ApplySettings,
 })
+
+-- 同时覆盖其他群飞轩功能先加载宏窗口，以及本模块主动预载两种顺序。
+WatchMacroCreation()
 
 end)

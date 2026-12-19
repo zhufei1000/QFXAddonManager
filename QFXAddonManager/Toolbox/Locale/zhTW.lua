@@ -782,7 +782,7 @@ ns.RegisterLocale("zhTW", {
     ["Set Viewer"] = "套裝顯示",
     ["Reveal the hidden Sets tab in the Adventure Journal."] = "顯示冒險手冊中預設隱藏的「套裝」分頁。",
     ["Macro UI Enhancement"] = "巨集視窗擴展",
-    ["Enlarge the macro window and add a search box to the macro icon picker (spells, items, and gear sets)."] = "放大巨集介面，每列顯示更多巨集圖示，並為圖示選擇框新增法術、物品與套裝搜尋。",
+    ["Show 10 macros per row, expand the editor, and search icons by spell, item, or gear set. Reload to change the layout after opening Macros."] = "每列顯示 10 個巨集，擴大內文編輯區，支援依法術、物品和套裝搜尋圖示。開啟過巨集視窗後，切換版面需重新載入介面。",
     ["Search spells, items, and gear sets"] = "搜尋法術、物品與套裝",
     ["Close"] = "關閉",
     ["Built-in: Raid Warning"] = "內建：團隊警報",
