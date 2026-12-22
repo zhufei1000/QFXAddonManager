@@ -18,15 +18,17 @@ for line in io.lines(curatedPath) do
 end
 
 local source = { retail = {}, forever = {} }
-for line in io.lines("tests/fixtures/cf_ranked_projects.tsv") do
-    local flavor, id, status, folders = line:match("^([^\t]+)\t%d+\t(%d+)\t[^\t]+\t%d*\t([^\t]+)\t?([^\t]*)")
-    if id then
-        if status ~= "support" then targets[id] = true end
-        local claims = assert(source[flavor])
-        for folder in folders:gmatch("[^;]+") do
-            folder = folder:match("^%s*(.-)%s*$"):lower()
-            claims[folder] = claims[folder] or {}
-            claims[folder][id] = true
+for _, manifest in ipairs({ "cf_ranked_projects.tsv", "cf_ranked_delta.tsv" }) do
+    for line in io.lines("tests/fixtures/" .. manifest) do
+        local flavor, id, status, folders = line:match("^([^\t]+)\t%d+\t(%d+)\t[^\t]+\t%d*\t([^\t]+)\t?([^\t]*)")
+        if id then
+            if status ~= "support" then targets[id] = true end
+            local claims = assert(source[flavor])
+            for folder in folders:gmatch("[^;]+") do
+                folder = folder:match("^%s*(.-)%s*$"):lower()
+                claims[folder] = claims[folder] or {}
+                claims[folder][id] = true
+            end
         end
     end
 end
@@ -99,9 +101,10 @@ assert(get("Outfitter"):find("unified version", 1, true) and get("OUTFITTER", "z
 assert(metadataReads() == 1, "Ambiguous ownership is cached per folder")
 assert(get("Atlas") and get("Atlas") ~= "Core map browser for Atlas. Install separate map modules and plugins to view detailed maps and reference information.",
     "A verified alternate Atlas project must not use the dedicated adapter's Summary")
-local camelot, reads = Session(true, { outfitter = "1011204" })
+local camelot, reads = Session(true, { outfitter = "1011204", cursortrail = "1352570" })
 assert(camelot("ShortestPathForever", "zhCN") == "从地图或任务日志规划路线，并在任务追踪器、世界地图和小地图上查看导航。")
 assert(not camelot("AstralKeys"))
-assert(not camelot("Outfitter") and reads() == 1, "An alternate project on the other client cannot borrow a Summary")
+assert(camelot("Outfitter") == get("Outfitter") and reads() == 1, "Outfitter Retrofit now supports both clients")
+assert(not camelot("CursorTrail") and reads() == 2, "An alternate project on the other client cannot borrow a Summary")
 assert(not camelot("OneForAll"), "An ambiguous folder without an ID keeps existing notes")
 print(("PASS: CurseForge Summaries cover %d distinct ranked projects, both client maps and all three locales"):format(Count(targets)))

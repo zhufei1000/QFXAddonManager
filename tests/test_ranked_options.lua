@@ -101,11 +101,18 @@ assert(earlyCalls.scans == 1 and earlyCalls.loads == 0)
 assert(not early.Registry.Get("MapAddon_Child") and early.Registry.GetOpenOptions("ClockAddon"))
 
 local catalogByClient = {}
+local originalFolders = { retail = {}, forever = {} }
 local projectRanks = { retail = {}, forever = {} }
 local statuses = { ["source-category"] = true, ["installed-category"] = true, support = true }
 for line in io.lines("tests/fixtures/cf_ranked_projects.tsv") do
     local client, rank, id, slug, file, status = line:match("^([^\t]+)\t(%d+)\t(%d+)\t([^\t]+)\t(%d*)\t([^\t]+)")
     if client then
+        if status ~= "support" then
+            local folders = assert(line:match("^.-\t%d+\t%d+\t[^\t]+\t%d+\t[^\t]+\t([^\t]+)"))
+            for name in folders:gmatch("[^;]+") do
+                originalFolders[client][name:match("^%s*(.-)%s*$"):lower()] = true
+            end
+        end
         local ranks = assert(projectRanks[client])
         assert(not ranks[id] and tonumber(rank) == #ranks + 1 and statuses[status])
         assert(tonumber(file) and tonumber(file) > 0, "A ranked project must have release provenance")
@@ -135,15 +142,54 @@ for _, flavor in ipairs({ "standard", "camelot" }) do
     assert(metrics.named == 0 and metrics.loads == 0, "Missing ranked addons must be inert")
     catalogByClient[flavor] = records
 end
+-- The new snapshot is complete even though only first-time entries are appended.
+local current = { retail = {}, forever = {} }
+local count = 0
+for line in io.lines("tests/fixtures/cf_ranked_20261222.tsv") do
+    local rank, retail, forever = line:match("^(%d+)\t(%d+)\t(%d+)$")
+    if rank then
+        count = count + 1
+        assert(tonumber(rank) == count and not current.retail[retail] and not current.forever[forever])
+        current.retail[retail], current.forever[forever] = rank, rank
+    end
+end
+assert(count == 1000)
+local catalogs = { retail = catalogByClient.standard, forever = catalogByClient.camelot }
+for line in io.lines("tests/fixtures/cf_ranked_delta.tsv") do
+    local client, rank, id, file, status, folder, proof =
+        line:match("^([^\t]+)\t(%d+)\t(%d+)\t[^\t]+\t(%d+)\t([^\t]+)\t([^\t]*)\t(%w+)$")
+    if client then
+        assert(current[client][id] == rank and not projectRanks[client][id], "Invalid addition: " .. id)
+        assert(tonumber(file) > 0 and (proof == "toc" or proof == "modules"))
+        assert((status == "support" and folder == "") or
+            (status == "installed-category" and catalogs[client][folder:lower()] ~= nil), "Missing folder: " .. folder)
+        projectRanks[client][id] = true
+    end
+end
+for client, snapshot in pairs(current) do
+    for name in pairs(originalFolders[client]) do
+        assert(catalogs[client][name] ~= nil, "Original folder removed: " .. name)
+    end
+    for id in pairs(snapshot) do assert(projectRanks[client][id], "Unaccounted project: " .. id) end
+end
+assert(catalogByClient.standard.forevertrinketmenu and catalogByClient.camelot.cheapupgrades)
 assert(catalogByClient.standard.arenaanalytics ~= nil and catalogByClient.camelot.arenaanalytics == nil)
 assert(catalogByClient.camelot.adventureguideforever ~= nil and catalogByClient.standard.adventureguideforever == nil)
 for _, flavor in ipairs({ "standard", "camelot" }) do
-    local manager, spec, metrics = Session(flavor, { ArenaAnalytics = {}, AdventureGuideForever = {} })
+    local manager, spec, metrics = Session(flavor, {
+        ArenaAnalytics = {}, AdventureGuideForever = {}, ForeverTrinketMenu = {}, CraftSim = {}, CheapUpgrades = {},
+        MountRoutePlanner = {}, MountRoutePlannerData = { deps = { "MountRoutePlanner" } },
+    })
     for path in tocFiles(config .. "QFXAddonManager_Config.toc", "Integration", flavor) do
         if path:find("^Integration/Ranked/") then assert(loadfile(config .. path))(manager.name, spec) end
     end
     assert((manager.Registry.Get("ArenaAnalytics") ~= nil) == (flavor == "standard"))
     assert((manager.Registry.Get("AdventureGuideForever") ~= nil) == (flavor == "camelot"))
+    assert(manager.Registry.Get("ForeverTrinketMenu"), "Existing Forever entry should also be available on Retail")
+    assert((manager.Registry.Get("CraftSim") ~= nil) == (flavor == "standard"))
+    assert((manager.Registry.Get("CheapUpgrades") ~= nil) == (flavor == "camelot"))
+    assert(manager.Registry.GetCategory("MountRoutePlanner") == "map")
+    assert(not manager.Registry.Get("MountRoutePlannerData"))
     assert(metrics.scans == 1 and metrics.named == 0 and metrics.loads == 0)
 end
 print("PASS: ranked options use one client catalog, cached installation, protected family ownership, native settings and combat guards")

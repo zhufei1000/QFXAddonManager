@@ -58,7 +58,12 @@ def pack(rows):
 
 def build():
     manifest = read_tsv(ROOT / "tests/fixtures/cf_ranked_projects.tsv")
-    targets = {int(row["project_id"]): row["slug"] for row in manifest if row["status"] != "support"}
+    manifest.extend(read_tsv(ROOT / "tests/fixtures/cf_ranked_delta.tsv"))
+    # A renamed project may join the other client under a different slug.
+    targets = {}
+    for row in manifest:
+        if row["status"] != "support":
+            targets.setdefault(int(row["project_id"]), row["slug"])
     curated_source = (CONFIG / "UI/CurseForgeSummaries.lua").read_text(encoding="utf-8")
     curated = {int(value) for value in re.findall(r"^\s*\[(\d+)\] = \{", curated_source, re.M)}
     summaries = read_summaries(targets, curated)
@@ -80,7 +85,7 @@ def build():
 
     summary_rows = ("\t".join((str(project_id), *texts)) for project_id, texts in sorted(summaries.items()))
     prefix = """-- Generated offline by tools/build_cf_ranked_summaries.py.
--- Project IDs and folder candidates come from tests/fixtures/cf_ranked_projects.tsv.
+-- Project IDs and folder candidates come from cf_ranked_projects.tsv and cf_ranked_delta.tsv in tests/fixtures.
 -- The numbered rows contain verified project Summaries, not project descriptions.
 -- Keep the folder maps client-specific and confirm any shared names by project ID.
 local UI = _G.QFXAddonManager.UI
