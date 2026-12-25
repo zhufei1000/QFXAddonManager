@@ -277,7 +277,7 @@ ns.RegisterModule(KEY, {
                         ApplyAll(db)
                         ui.Refresh()
                     end },
-                    { text = ui.L("Restore Defaults"), width = 108, onClick = function()
+                    { text = ui.L("Restore Defaults"), width = 124, onClick = function()
                         -- 战斗数字不再写死插件默认值；这里回读玩家当前客户端 CVar。
                         db.userConfigured = false
                         db.clientSnapshotTaken = false

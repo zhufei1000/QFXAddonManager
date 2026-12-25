@@ -83,6 +83,7 @@ end
 
 -- Prefer the manager's own effects. Keep QFXGlow as a fallback for clients
 -- that have not yet refreshed the Config file list after an update.
+UI.OPEN_OPTIONS_WIDTH = 110
 local OPEN_OPTIONS_GLOW_KEY = "QFXAddonManager.openOptions"
 
 function UI.SetButtonAttention(button, active, key)

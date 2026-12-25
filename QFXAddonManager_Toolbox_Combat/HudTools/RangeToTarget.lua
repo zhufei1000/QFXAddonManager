@@ -373,6 +373,7 @@ ns.RegisterModule(KEY, {
                 s:ButtonRow({
                     {
                         text = ui.L("Reset Position"),
+                        width = 110,
                         onClick = function()
                             ResetPosition(db)
                             ui.Refresh()

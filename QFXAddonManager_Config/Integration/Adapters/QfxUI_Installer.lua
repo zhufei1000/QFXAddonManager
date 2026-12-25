@@ -323,8 +323,8 @@ local function Build(page)
             -- DetachedControl ends the factory refresh scope; restore it so the
             -- rows built after this list still refresh with their page.
             local scope = W._refreshScope
-            row._applyButton = W:DetachedControl(row, "button", { width = 56, height = 20 })
-            row._reinstallButton = W:DetachedControl(row, "button", { width = 56, height = 20 })
+            row._applyButton = W:DetachedControl(row, "button", { width = 72, height = 20 })
+            row._reinstallButton = W:DetachedControl(row, "button", { width = 68, height = 20 })
             W._refreshScope = scope
             row._applyButton:SetPoint("RIGHT", row, "RIGHT", -(theme.rightPad or 16), 0)
             row._reinstallButton:SetPoint("RIGHT", row._applyButton, "LEFT", -4, 0)
@@ -395,7 +395,7 @@ local function Build(page)
     Row({ type = "label", text = Text("Bulk import", "批量导入", "批次匯入") },
         { type = "buttonRow", text = "", buttons = {
             { text = Text("Import all", "全部导入", "全部匯入"), width = 78, onClick = ImportAll },
-            { text = Text("Quick import", "一键导入", "一鍵匯入"), width = 78, onClick = QuickImport },
+            { text = Text("Quick import", "一键导入", "一鍵匯入"), width = 96, onClick = QuickImport },
         } })
     Gap()
 

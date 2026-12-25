@@ -45,23 +45,26 @@ local REMOVED_BUILTIN_KEYS = {
 local ENGLISH_IDENTITY_KEYS = {
     "Auto Quest",
     "Automatically accept and turn in quests, with separate Shift controls and quest filters.",
-    "Auto Accept Quests", "Auto Turn In Quests", "Prevent Multi Quest Accept",
+    "Auto Accept Quests", "Auto Turn In Quests",
     "Ignore Low Level Quests", "Ignore Older Expansion Quests",
-    "Hold Shift to Enable", "Hold Shift to Skip",
+    "Hold Shift to Enable",
     "Auto Quest pauses in combat. Multiple reward choices and turn-ins that cost gold require manual confirmation.",
     "Use only one addon's quest automation at a time, including EUI's Auto Accept and Auto Turn In.",
     "Accept quests from NPC quest lists and quest detail pages.",
     "Leave NPCs offering multiple eligible quests for manual selection.",
     "Skip quests marked as trivial by the game.",
     "At maximum level, skip older expansion quests unless you are in Chromie Time.",
-    "Run only while Shift is held. This turns off Hold Shift to Skip.",
     "Hold Shift to pause. This turns off Hold Shift to Enable.",
     "Turn in completed quests when there is no reward choice or only one reward.",
     "A UI reload is required to fully apply these changes. Reload now?", "Reload Now",
-    "CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default.",
     "Name / Value Gap", "Name Alignment", "Value Alignment", "Center Align",
     "Alignment applies within each column. For a compact gap, use right-aligned names and left-aligned values.",
     "Current Spec Value",
+}
+local ENGLISH_UI_OVERRIDES = {
+    "Prevent Multi Quest Accept", "Hold Shift to Skip",
+    "Run only while Shift is held. This turns off Hold Shift to Skip.",
+    "CVar Presets, Combat Numbers, Lag Tolerance, and Map Entrances are enabled by default. Macro UI Enhancement and Merchant Page Expand are disabled by default.",
 }
 local DISPLAY_KEYS = {
     "Armor Display", "Dodge Display", "Parry Display", "Block Display", "Defense Display",
@@ -112,7 +115,7 @@ for _, selected in ipairs({ "zhCN", "zhTW", "enUS", "deDE" }) do
     expect(countKeys(ns.LOCALES) == 1 and ns.LOCALES[registration],
         "only the selected/default dictionary registers: " .. selected)
     local dictionary = ns.LOCALES[registration]
-    expect(countKeys(dictionary) == ((selected == "enUS" or selected == "deDE") and 132 or 810),
+    expect(countKeys(dictionary) == ((selected == "enUS" or selected == "deDE") and 154 or 810),
         "unexpected dictionary size: " .. selected)
     selectedLocales[selected] = ns
     for _, key in ipairs(REMOVED_BUILTIN_KEYS) do
@@ -124,11 +127,19 @@ for _, selected in ipairs({ "zhCN", "zhTW", "enUS", "deDE" }) do
             expect(dictionary[key] == nil, "identity enUS override was not removed: " .. key)
             expect(ns.L(key) == key, "identity removal changed enUS/fallback output: " .. key)
         end
+        for _, key in ipairs(ENGLISH_UI_OVERRIDES) do
+            expect(type(dictionary[key]) == "string" and dictionary[key] ~= key,
+                "missing intentional English UI override: " .. key)
+        end
     else
         for _, key in ipairs(ENGLISH_IDENTITY_KEYS) do
             expect(type(dictionary[key]) == "string" and dictionary[key] ~= key,
                 registration .. " lost its translation: " .. key)
             expect(ns.L(key) == dictionary[key], registration .. " output changed: " .. key)
+        end
+        for _, key in ipairs(ENGLISH_UI_OVERRIDES) do
+            expect(type(dictionary[key]) == "string" and dictionary[key] ~= key,
+                registration .. " lost its translation: " .. key)
         end
     end
 end

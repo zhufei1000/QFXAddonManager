@@ -93,7 +93,7 @@ function RM.NormalizeDB(db)
     db.layout = RM.VALID_LAYOUTS[db.layout] and db.layout or "horizontal"
     db.scale = ClampNumber(db.scale, 1.0, 0.60, 1.50, false)
     db.spacing = ClampNumber(db.spacing, 2, 0, 12, true)
-    db.backgroundAlpha = ClampNumber(db.backgroundAlpha, 0.78, 0, 1, false)
+    db.backgroundAlpha = ClampNumber(db.backgroundAlpha, 0, 0, 1, false)
     db.hoverFadeEnabled = NormalizeBoolean(db.hoverFadeEnabled, false)
     db.idleAlpha = ClampNumber(db.idleAlpha, 0.15, 0, 1, false)
     db.showReadyCheck = NormalizeBoolean(db.showReadyCheck, true)
@@ -526,6 +526,7 @@ local function BuildSettings(page, db, _, ui)
     layoutSection:ButtonRow({
         {
             text = ui.L("Reset Position"),
+            width = 110,
             getEnabled = enabledRule,
             note = function() return ui.L("Please enable this tool first.") end,
             onClick = function()

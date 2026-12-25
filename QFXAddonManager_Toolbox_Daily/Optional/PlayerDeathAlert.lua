@@ -548,7 +548,7 @@ ns.RegisterModule(KEY, {
                     })
                 voice:EditBox(ui.L("Custom voice path"), function() return db.voiceCustomPath or "" end, function(v)
                     db.voiceCustomPath = tostring(v or "")
-                end, 112, 420, {
+                end, 112, 300, {
                     note = ui.L("Custom voice file path, for example Interface\\AddOns\\MyMedia\\dead.ogg. Only used when the source is custom file path."),
                 })
                 voice:ButtonRow({
@@ -594,7 +594,7 @@ ns.RegisterModule(KEY, {
                 image:EditBox(ui.L("Custom image path"), function() return db.imageCustomPath or "" end, function(v)
                     db.imageCustomPath = tostring(v or "")
                     if IsShowingDeathImage() then ShowDeathImage(db) end
-                end, 112, 420, {
+                end, 112, 300, {
                     note = ui.L("Custom image file path, for example Interface\\AddOns\\MyMedia\\dead.blp. Only used when the source is custom file path."),
                 })
                 image:ValueSlider(ui.L("Image size"), 64, 512, 1,

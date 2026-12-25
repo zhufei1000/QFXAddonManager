@@ -412,7 +412,7 @@ project_id	slug	enUS	zhCN	zhTW
 978121	jiberish-fabled-icons	JiberishUI Custom Class Icons for World of Warcraft	JiberishUI 魔兽世界自定义类图标。	JiberishUI 魔獸世界自訂類別圖標。
 982833	battlegroundtargets-classic-forever	BattlegroundTargets (Mists of Pandaria Classic and Forever)	BattlegroundTargets（熊猫人之谜经典且永远）	BattlegroundTargets（潘達利亞之謎經典且永遠）
 983613	recipe-master	Master your professions with ease by tracking and discovering the details of every craft!	通过追踪和发现每项工艺的细节，轻松掌握您的专业！	透過追蹤和發現每項工藝的細節，輕鬆掌握您的專業！
-985862	key-master	Make informed key running decisions with this solo or party Mythic Plus information addon!	使用这个独奏或小队 Mythic Plus 信息插件做出明智的关键跑步决策！	使用這個獨奏或隊伍 Mythic Plus 資訊插件做出明智的關鍵跑步決策！
+985862	key-master	Make informed key running decisions with this solo or party Mythic+ information addon!	使用这个单人或小队 Mythic+ 信息插件，做出明智的钥石决策！	使用這個單人或隊伍 Mythic+ 資訊插件，做出明智的鑰石決策！
 1007342	achievements-back-button	Adds a back button to the achievements frame that works like a browser history.	向成就框架添加一个后退按钮，其作用类似于浏览器历史记录。	在成就框架中新增一個後退按鈕，其作用類似於瀏覽器歷史記錄。
 1011204	outfitter-retrofit	Outfit/equipment manager with quick swap toolbar and scripting. This is a unified version of Outfitter that will work in all flavors of WoW.	带快捷换装工具栏和脚本功能的装备方案管理器。统一版 Outfitter 支持魔兽各客户端。	具備快速換裝工具列與指令碼功能的裝備配置管理器。統一版 Outfitter 支援魔獸各用戶端。
 1012693	elfyaus-autounshift	Say goodbye to accidental shapeshifts with "Elfyau's AutoUnshift"!	使用“Elfyau's AutoUnshift”告别意外变形！	使用“Elfyau's AutoUnshift”告別意外變形！
@@ -665,7 +665,7 @@ project_id	slug	enUS	zhCN	zhTW
 1487301	nkthreat	Threat meter for WoW Forever, TBC Anniversary, Classic Era, Hardcore & more. Warns DPS and healers before they pull aggro, shows tanks which enemies are slipping. Optional: TPS, threat on nameplates and unit frames, taunt alerts, fight analyzer, themes.	适用于魔兽无限服、TBC Anniversary、经典旧世、Hardcore 等的威胁计。在 DPS 和治疗师拉仇恨之前发出警告，显示敌人正在滑倒的坦克。可选：TPS、姓名板和单位框体威胁、嘲讽警报、战斗分析器、主题。	適用於魔獸無限服、TBC Anniversary、經典時代、Hardcore 等的威脅計。在 DPS 和治療師拉仇恨之前發出警告，顯示敵人正在滑倒的坦克。可選：TPS、名條和單位框架威脅、嘲諷警報、戰鬥分析器、主題。
 1488001	weeklychecklist	Track all your weekly progress at a glance.	一目了然地追踪您每周的所有进度。	一目了然地追蹤您每週的所有進度。
 1488089	mikscrollingbattletext	This is a revived version of MSBT	这是 MSBT 的复活版本。	這是 MSBT 的復活版本。
-1488960	dungeoncasts	Enemy mobs & boss cast tracker for Mythic+ dungeons. Shows Targeted Spells.	大秘境地下城的敌人小怪和 Boss 演员追踪器。显示目标法术。	傳奇+ 地城的敵人小怪和 Boss 演員追蹤器。显示目标法术。
+1488960	dungeoncasts	Enemy mobs & boss cast tracker for Mythic+ dungeons. Shows Targeted Spells.	大秘境地城的敌人小怪和 Boss 施法追踪器。显示目标法术。	傳奇+ 地城的敵人小怪和 Boss 施法追蹤器。顯示目標法術。
 1489414	grip-enhanced-macro-sequencer	Enhanced Macro Sequencer (EMS): free macro sequencer that puts a one button rotation on a single key, with a visual editor, raid, Mythic+, PvP and solo versions, and import from other sequencers, for Retail (Midnight) and WoW Forever.	增强型宏音序器 (EMS)：免费的宏音序器，可在单个按键上进行一键旋转，具有可视化编辑器、raid、大秘境、PvP 和独奏版本，并可从其他音序器导入，适用于正式服（至暗之夜）和魔兽无限服。	增強型巨集音序器 (EMS)：免費的巨集音序器，可在單一按鍵上進行一鍵旋轉，具有視覺化編輯器、raid、傳奇+、PvP 和獨奏版本，並可從其他音序器匯入，適用於正式服（至暗之夜）和魔獸無限服。
 1491326	kagroklaunchercore	Settings and minimap button condenser for all of my addons.	我所有插件的设置和小地图按钮冷凝器。	我所有插件的設定和小地圖按鈕冷凝器。
 1494166	oak-lfg-sorter	OAK’s definitive Group Finder upgrade. Take complete control of WoW’s Premade Groups with a sleek, custom browser experience built for high-end Mythic+, Raiding, and PvP. Designed to fit perfectly alongside OakUI.	OAK 的最终组查找器升级。通过专为高端大秘境、Raiding 和 PvP 构建的流畅、自定义浏览器体验，完全控制 WoW 的预制组。设计与 OakUI 完美搭配。	OAK 的最終組查找器升級。透過專為高階傳奇+、Raiding 和 PvP 打造的流暢、自訂瀏覽器體驗，完全控制 WoW 的預製組。設計與 OakUI 完美搭配。

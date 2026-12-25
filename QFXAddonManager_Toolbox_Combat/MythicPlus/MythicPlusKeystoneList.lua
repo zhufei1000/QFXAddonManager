@@ -1339,7 +1339,7 @@ ns.RegisterModule(KEY, {
                         { text = ui.L("Action Button Glow"), value = "button" },
                     },
                     188,
-                    190,
+                    230,
                     {
                         note = ui.L("Auto picks the pixel glow normally and falls back to the C-side FlipBook proc glow on 12.x clients, where Lua-ticked glows can freeze under restricted execution."),
                         enabled = function() return EnabledRule(db, ui) end,

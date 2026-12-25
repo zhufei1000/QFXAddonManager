@@ -496,7 +496,10 @@ function UI.RefreshToolboxDetail()
         if key and not autoOpen then
             local row, height = W:DualRow(content, y, {
                 type = "buttonRow", blockInCombat = true, combatTooltip = L.COMBAT_LOCKED_TIP,
-                buttons = { { text = L.OPEN_OPTIONS, onClick = function() UI.OpenToolboxSettings() end } },
+                buttons = { {
+                    text = L.OPEN_OPTIONS, width = UI.OPEN_OPTIONS_WIDTH,
+                    onClick = function() UI.OpenToolboxSettings() end,
+                } },
             })
             UI.BindOpenOptionsAttention(row)
             y = y - height

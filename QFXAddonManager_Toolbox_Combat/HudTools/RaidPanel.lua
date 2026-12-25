@@ -281,7 +281,7 @@ function RM.EnsurePanel()
     panel:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
     })
-    panel:SetBackdropColor(0.02, 0.02, 0.02, 0.78)
+    panel:SetBackdropColor(0.02, 0.02, 0.02, 0)
     panel:SetScript("OnDragStart", StartPanelDrag)
     panel:SetScript("OnDragStop", StopPanelDrag)
     SetHoverScripts(panel)

@@ -788,6 +788,8 @@ assert(AM.db.ui.openOptionsOnCardClick == false and not clickToggle._state and n
 pairRow._rightSlot.region:Click()
 assert(AM.selected == data[2] and not AM.openedOptions, "With auto-open off, the click only selects the card")
 local openButton = assert(buttonByText(UI.detailPanel, AM.L.OPEN_OPTIONS))
+assert(openButton:GetWidth() == 110 and openButton:GetHeight() == QFXWidgets.Skin.rowControlH,
+    "Plugin Open Options uses the standard launcher size")
 local animations = UI.Animations
 local optionsEffect = assert(animations:GetButtonEffect(openButton))
 do
@@ -1188,6 +1190,35 @@ do
     assert(bubble.spin.playCount == spins, "Refreshing the visible callout must not restart the dial")
     assert(animations:GetButtonEffect(reloadButton) == reloadState and reloadState.group.playCount == plays,
         "Refreshing the reload prompt must not restart its loop")
+    flushDeferred()
+    assert(reloadState.group.playCount == plays, "A healthy first frame keeps its animation phase")
+    reloadState.group:Stop()
+    reloadState.group:GetScript("OnStop")(reloadState.group)
+    flushDeferred()
+    assert(reloadState.group.playing and bubble:IsVisible() and bubble.spin.playCount == spins,
+        "An interrupted reload loop recovers without refreshing the manager")
+    reloadState.texture:Hide()
+    reloadState.group:Stop()
+    bubble.spin:Stop()
+    bubble.pulse:Stop()
+    local onEvent = bubble:GetScript("OnEvent")
+    onEvent(bubble, "PLAYER_ENTERING_WORLD")
+    onEvent(bubble, "LOADING_SCREEN_DISABLED")
+    assert(#deferred == 1, "Loading events share one visual check")
+    flushDeferred()
+    assert(reloadState.texture:IsVisible() and reloadState.group.playing and bubble.spin.playing and bubble.pulse.playing)
+    onEvent(bubble, "LOADING_SCREEN_DISABLED")
+    UI.modeReloadInProgress = true
+    UI.UpdateReloadPrompt()
+    flushDeferred()
+    assert(not bubble:IsVisible() and not animations:GetButtonEffect(reloadButton),
+        "Late loading callbacks never restore attention during a mode reload")
+    UI.modeReloadInProgress = nil
+    UI.UpdateReloadPrompt()
+    assert(bubble:IsVisible() and reloadState.group.playing)
+    reloadState.group:Stop()
+    flushDeferred()
+    assert(reloadState.group.playing, "First-frame verification restores an interrupted button")
 end
 assert(not reloadState.frame:GetScript("OnUpdate"), "Native button effects never need a Lua driver")
 local brand = UI.frame.banner
@@ -1302,9 +1333,12 @@ UIParent:Hide()
 assert(W:GetMotionActivity() == 0 and not W.MotionDriver:GetScript("OnUpdate"), "Hiding an ancestor must immediately stop all effects")
 assert(not firstEffect.group.playing, "Hiding an ancestor also stops native header animation")
 assert(not reloadState.group.playing, "Hiding an ancestor must stop the reload animation")
+flushDeferred()
+assert(not reloadState.group.playing and not bubble:IsVisible(), "Queued checks respect hidden ancestors")
 UIParent:Show(); finish()
 assert(W:GetMotionActivity() == 0, "Restoring visibility resumes native branding without Lua work")
 assert(reloadState.group.playing, "Restoring visibility must resume the reload glow")
+assert(bubble:IsVisible() and bubble.spin.playing and bubble.pulse.playing)
 do
     assert(not animations.preview, "Ordinary manager use must not allocate a preview")
     local wasPending, plays, timers = AM.reloadRequired, reloadState.group.playCount, #deferred
@@ -1703,6 +1737,6 @@ assert(scaleFrame.title.nativePixelHeight == 100 and scaleFrame.banner.nameplate
     "Native title and existing sweep switch together without creating a new animation")
 assert(AM.State.selectedKey == scaleSelection and AM.State.category == scaleCategory and AM.State.search == scaleSearch,
     "Scaling preserves the selected card, category and search")
-local expectedToolbox = GetLocale() == "zhCN" and "内置工具" or GetLocale() == "zhTW" and "內置工具" or "Built-in Tools"
+    local expectedToolbox = GetLocale() == "zhCN" and "内置工具" or GetLocale() == "zhTW" and "內建工具" or "Built-in Tools"
 assert(AM.L.TOOLBOX == expectedToolbox)
 print("PASS: " .. GetLocale() .. " centered factory scale menu, 70%-150%, saved/reopened scale, anchor/menu scale, combat and built-in tools name")

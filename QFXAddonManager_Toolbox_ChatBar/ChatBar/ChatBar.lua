@@ -359,6 +359,7 @@ local function SetModeSetting(db, style, field, value)
     elseif field == "buttonSize" then
         settings.buttonSize = ClampNumber(value, 20, 40, GetModeDefault(style, "buttonSize"), true)
     elseif field == "gap" then
+        db.initialGapPending = nil
         settings.gap = ClampNumber(value, 0, GetModeGapMax(style), GetModeDefault(style, "gap"), true)
     elseif field == "blockWidth" then
         settings.blockWidth = ClampNumber(value, 12, 80, GetModeDefault(style, "blockWidth"), true)
@@ -378,6 +379,7 @@ end
 
 local function ResetModeSettings(db, style)
     if type(db) ~= "table" then return end
+    db.initialGapPending = nil
     style = ResolveAppearanceStyle(db, style)
     db.modeSettings = type(db.modeSettings) == "table" and db.modeSettings or {}
     db.modeSettings[style] = {
@@ -2067,6 +2069,11 @@ local function HookEditBoxes()
             SafeCall(chatFrame.HookScript, chatFrame, "OnSizeChanged", function()
                 if not editBoxState.enabled then return end
                 local db = DB()
+                if db and db.initialGapPending and db.enabled and db.layout == "horizontal"
+                    and chatFrame == ChatFrame1 and chatFrame:GetWidth() >= 80 then
+                    mod:Rebuild(db)
+                    return
+                end
                 if type(db) ~= "table" or db.enabled == false or db.attachEditBox == false then return end
                 local followsChatWindow = db.editBoxWidthMode == "chatframe" or
                     (db.editBoxWidthMode == "chatbar" and db.layout == "vertical")
@@ -2434,10 +2441,8 @@ function mod:UpdateWorldButton(btn, db)
     SetButtonVisual(btn, btn.cfg or BUTTON_BY_KEY.world, db or DB(), false)
 end
 
-local function CreateButton(cfg, index, db)
-    local size = math.floor(tonumber(db.buttonSize) or BUTTON_SIZE_DEFAULT)
+local function CreateButton(cfg, db)
     local width, height = GetButtonDimensions(db)
-    local gap = math.floor(tonumber(db.gap) or BUTTON_GAP_DEFAULT)
     local nativeStyle = db and db.appearanceStyle == "native"
     local buttonName = "QFXToolBox_ChatBar_" .. cfg.key .. (nativeStyle and "_Native" or "")
     local btn = CreateFrame("Button", buttonName, frame,
@@ -2470,6 +2475,8 @@ local function CreateButton(cfg, index, db)
     for _, tex in pairs(btn.border) do PixelSnap(tex) end
 
     local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetWordWrap(false)
+    label:SetNonSpaceWrap(false)
     label:ClearAllPoints()
     label:SetSize(width, height)
     local opticalOffsetX = db.appearanceStyle == "color_text" and 0 or (LABEL_OPTICAL_OFFSET_X[cfg.key] or 0)
@@ -2494,16 +2501,6 @@ local function CreateButton(cfg, index, db)
         btn:SetHighlightTexture(hl)
         btn.qfxHighlight = hl
     end
-
-    local offsetX = (math.max(1, tonumber(index) or 1) - 1) * (width + gap)
-    local offsetY = (math.max(1, tonumber(index) or 1) - 1) * (height + gap)
-    if db.layout == "vertical" then
-        btn:SetPoint("CENTER", frame, "TOP", 0, -RoundPixel(offsetY + height * 0.5))
-    else
-        btn:SetPoint("CENTER", frame, "LEFT", RoundPixel(offsetX + width * 0.5), 0)
-    end
-
-    SetButtonVisual(btn, cfg, db, false)
 
     btn:SetScript("OnEnter", function(self)
         local currentCfg = self.cfg or cfg
@@ -2683,9 +2680,8 @@ local function CreateButton(cfg, index, db)
     return btn
 end
 
-local function ConfigureButton(btn, cfg, index, db)
+local function ConfigureButton(btn, cfg, db)
     local width, height = GetButtonDimensions(db)
-    local gap = math.floor(tonumber(db.gap) or BUTTON_GAP_DEFAULT)
     local style = db.appearanceStyle or APPEARANCE_STYLE_DEFAULT
 
     btn:SetParent(frame)
@@ -2708,17 +2704,49 @@ local function ConfigureButton(btn, cfg, index, db)
         end
     end
 
-    btn:ClearAllPoints()
-    local offsetX = (math.max(1, tonumber(index) or 1) - 1) * (width + gap)
-    local offsetY = (math.max(1, tonumber(index) or 1) - 1) * (height + gap)
-    if db.layout == "vertical" then
-        btn:SetPoint("CENTER", frame, "TOP", 0, -RoundPixel(offsetY + height * 0.5))
-    else
-        btn:SetPoint("CENTER", frame, "LEFT", RoundPixel(offsetX + width * 0.5), 0)
+    -- Measure only on rebuild, after the active style has applied its font.
+    SetButtonVisual(btn, cfg, db, false)
+    if not IsColorBarAppearanceStyle(style) then
+        local label = btn.label
+        local padding = 6 + 2 * math.abs(db.labelOffsetX)
+        if btn.qfxNativeStyle then
+            label = btn:GetFontString()
+            padding = 16
+        elseif style == "qfx" then
+            padding = padding + 2 * math.abs(LABEL_OPTICAL_OFFSET_X[cfg.key] or 0)
+        end
+        if label then
+            local measured
+            if label.GetUnboundedStringWidth then
+                measured = label:GetUnboundedStringWidth()
+            elseif label.GetStringWidth then
+                local previous = label:GetWidth()
+                label:SetWidth(0)
+                measured = label:GetStringWidth()
+                label:SetWidth(previous)
+            end
+            if measured and measured > 0 then
+                width = math.max(width, math.ceil(measured + padding))
+                btn:SetWidth(width)
+                if not btn.qfxNativeStyle then label:SetWidth(width) end
+            end
+        end
     end
 
-    SetButtonVisual(btn, cfg, db, false)
-    btn:Show()
+    btn.qfxLayoutWidth = width
+    return width
+end
+
+local function FitInitialGap(db, count, buttonsWidth)
+    if not db.initialGapPending or not db.enabled or db.layout ~= "horizontal" or count < 2 then return end
+    local chat = ChatFrame1 or DEFAULT_CHAT_FRAME
+    local width = chat and chat:GetWidth()
+    if not width or width < 80 then return end
+    -- Convert from chat-frame units to unscaled bar units. Round down so
+    -- integer slider steps never push the last button beyond the chat edge.
+    local available = width * chat:GetEffectiveScale() / (UIParent:GetEffectiveScale() * db.scale)
+    local gap = math.floor((available - buttonsWidth) / (count - 1) + 0.00001)
+    SetModeSetting(db, db.appearanceStyle, "gap", gap)
 end
 
 local function GetActiveButtonConfigs(db)
@@ -2742,23 +2770,40 @@ function mod:Rebuild(db)
 
     local cache = db.appearanceStyle == "native" and buttonCache.native or buttonCache.custom
     local count = 0
+    local width, height = GetButtonDimensions(db)
+    local buttonsWidth = 0
     for _, cfg in ipairs(GetActiveButtonConfigs(db)) do
         count = count + 1
         local btn = cache[cfg.key]
         if not btn then
-            btn = CreateButton(cfg, count, db)
+            btn = CreateButton(cfg, db)
             cache[cfg.key] = btn
         end
-        ConfigureButton(btn, cfg, count, db)
+        local buttonWidth = ConfigureButton(btn, cfg, db)
+        width = math.max(width, buttonWidth)
+        buttonsWidth = buttonsWidth + buttonWidth
         activeButtons[#activeButtons + 1] = btn
     end
 
-    local width, height = GetButtonDimensions(db)
-    local gap = db.gap or BUTTON_GAP_DEFAULT
+    FitInitialGap(db, count, buttonsWidth)
+    local offset = 0
+    for index, btn in ipairs(activeButtons) do
+        if index > 1 then offset = offset + db.gap end
+        btn:ClearAllPoints()
+        if db.layout == "vertical" then
+            btn:SetPoint("CENTER", frame, "TOP", 0, -RoundPixel(offset + height * 0.5))
+            offset = offset + height
+        else
+            btn:SetPoint("CENTER", frame, "LEFT", RoundPixel(offset + btn.qfxLayoutWidth * 0.5), 0)
+            offset = offset + btn.qfxLayoutWidth
+        end
+        btn:Show()
+    end
+
     if db.layout == "vertical" then
-        frame:SetSize(RoundPixel(width), RoundPixel(math.max(height, count * height + math.max(0, count - 1) * gap)))
+        frame:SetSize(RoundPixel(width), RoundPixel(math.max(height, offset)))
     else
-        frame:SetSize(RoundPixel(math.max(width, count * width + math.max(0, count - 1) * gap)), RoundPixel(height))
+        frame:SetSize(RoundPixel(math.max(width, offset)), RoundPixel(height))
     end
     frame:SetScale(db.scale or 1)
     if count == 0 or not db.enabled then

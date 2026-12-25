@@ -71,7 +71,7 @@ A.ApplyCatalog({
       note = {
         "Find and create premade groups, manage applications and recruitment, filter and sort groups, display member roles and relationships, keep player notes and blocked leaders, and record Mythic+ teammates. Includes a floating application/recruitment window and minimap launcher.",
         "提供预组队搜索、创建队伍、申请与招募管理、筛选排序、成员职责及好友公会标记；支持玩家笔记、屏蔽名单与大秘境历史队友记录，附带申请／招募状态悬浮窗和小地图入口。",
-        "提供預組隊搜尋、建立隊伍、申請與招募管理、篩選排序、成員職責及好友公會標記；支援玩家筆記、封鎖名單與大秘境歷史隊友記錄，附帶申請／招募狀態懸浮視窗和小地圖入口。"
+        "提供預組隊搜尋、建立隊伍、申請與招募管理、篩選排序、成員職責及好友公會標記；支援玩家筆記、封鎖名單與傳奇鑰石歷史隊友記錄，附帶申請／招募狀態懸浮視窗和小地圖入口。"
     }, staticNote = true,
       options = {{ method = "LycheeGroup.Open", args = {"settings"} }} },
     { name = "QFXMinimapTools", category = "map", categories = {"ui"},
@@ -251,7 +251,7 @@ A.ApplyCatalog({
       note = {
         "A modular all-in-one UI suite: action bars, unit and raid frames, nameplates, cooldown manager, bags, chat, minimap, data bars, quest tracker and many quality-of-life tools, all configured in its own options panel. The QFX companion integrates the QFX plugin settings into that panel when installed.",
         "模块化整合界面套件：动作条、单位与团队框架、姓名板、冷却管理器、背包、聊天、小地图、信息条、任务追踪与大量便利工具，所有模块均在自带的设置面板中配置；安装 QFX 桥接插件后，面板内还会提供 QFX 插件设置入口。",
-        "模組化整合介面套件：動作列、單位與團隊框架、姓名板、冷卻管理器、背包、聊天、小地圖、資訊列、任務追蹤與大量便利工具，所有模組均在自帶的設定面板中設定；安裝 QFX 橋接插件後，面板內還會提供 QFX 插件設定入口。"
+        "模組化整合介面套件：動作列、單位與團隊框架、名條、冷卻管理器、背包、聊天、小地圖、資訊列、任務追蹤與大量便利工具，所有模組均在內建的設定面板中設定；安裝 QFX 橋接插件後，面板內還會提供 QFX 插件設定入口。"
     },
       options = {{ method = "EllesmereUI.Show" }, { keys = {"EUIOPTIONS"} }} },
     { name = "FriendGroups", mode = "existing", overlay = true, category = "chat", source = "friendgroups",
@@ -265,7 +265,7 @@ A.ApplyCatalog({
       note = {
         "Group-search and recruitment tools with advanced filters, applicant management, specialization displays, blacklist support, and Mythic+ and Warband information.",
         "魔兽集合石提供队伍搜索、招募、申请人管理、进阶过滤、专精显示和黑名单，并集中大秘境与战团信息。",
-        "魔獸集合石提供隊伍搜尋、招募、申請人管理、進階篩選、專精顯示和黑名單，並集中大秘境與戰團資訊。"
+        "魔獸集合石提供隊伍搜尋、招募、申請人管理、進階篩選、專精顯示和黑名單，並集中傳奇鑰石與戰團資訊。"
     },
       options = {{ method = "GroupFinder.MainFrame.OpenSettingsTab" }} },
     { name = "HandyNotes", mode = "existing", overlay = true, source = "handynotes", localeNote = "HANDYNOTES_DESCRIPTION",
@@ -278,7 +278,7 @@ A.ApplyCatalog({
       note = {
         "KiraUI's raid and class companion: Mythic+ mechanic reminders and dungeon alerts, party cooldowns, healer externals and interrupt tracking, potion, trinket and augment-rune alerts, buff watch, combat text, DoT coverage, raid markers and ready check, crowd-control and shroud bars, spec helpers for several classes, plus vendor, auto-gossip, instance-reset and Great Vault tools. Some modules integrate with EllesmereUI and MDT when installed. Settings open with /kiraplugin.",
         "KiraUI 的团队与职业助手：大秘境机制提醒与副本警报，队伍冷却、治疗外部技能与打断监控，药水、饰品、强化符文提醒，增益监视、战斗文字、持续伤害覆盖，团队标记与就位确认，控制追踪与潜行条，多个职业专精助手，以及商人、自动对话、副本重置与宏伟宝库工具；部分模块在安装 EllesmereUI、MDT 时联动。设置窗口用 /kiraplugin 打开。",
-        "KiraUI 的團隊與職業助手：大秘境機制提醒與副本警報，隊伍冷卻、治療外部技能與打斷監控，藥水、飾品、強化符文提醒，增益監視、戰鬥文字、持續傷害覆蓋，團隊標記與就位確認，控制追蹤與潛行條，多個職業專精助手，以及商人、自動對話、副本重置與宏偉寶庫工具；部分模組在安裝 EllesmereUI、MDT 時聯動。設定視窗用 /kiraplugin 開啟。"
+        "KiraUI 的團隊與職業助手：傳奇鑰石機制提醒與副本警報，隊伍冷卻、治療外部技能與打斷監控，藥水、飾品、強化符文提醒，增益監視、戰鬥文字、持續傷害覆蓋，團隊標記與就位確認，控制追蹤與潛行條，多個職業專精助手，以及商人、自動對話、副本重置與傳奇寶庫工具；部分模組在安裝 EllesmereUI、MDT 時聯動。設定視窗用 /kiraplugin 開啟。"
     },
       options = {{ keys = {"KIRAUIPLUGIN"} }} },
     { name = "MRT", mode = "existing", overlay = true, category = "raid", source = "method-raid-tools",
@@ -299,7 +299,7 @@ A.ApplyCatalog({
       note = {
         "Tracks instance and raid lockouts, world bosses, daily and weekly quests, currencies and related cooldowns across characters. Each character must be logged in before its data is recorded. /si show opens the tracking display.",
         "跨角色追踪地下城／团队副本进度、世界首领、日常与周常任务、货币及相关冷却；其他角色需实际登录后才有记录。可用 /si show 显示进度汇总窗口。",
-        "跨角色追蹤地下城／團隊副本進度、世界首領、每日與每週任務、貨幣及相關冷卻；其他角色需實際登入後才有記錄。可用 /si show 顯示進度彙整視窗。"
+        "跨角色追蹤地城／團隊副本進度、世界首領、每日與每週任務、貨幣及相關冷卻；其他角色需實際登入後才有記錄。可用 /si show 顯示進度彙整視窗。"
     },
       options = {{ ace = "SavedInstances" }} },
     { name = "WaypointUI", mode = "existing", overlay = true, category = "map", categories = {"ui"}, source = "waypointui",
@@ -320,7 +320,7 @@ A.ApplyCatalog({
       note = {
         "Adds encounter-timeline audio cues for dungeon and raid mechanics, with customizable voice packs and notification displays. The installed Ranran voice pack supplies alternative audio. Audio mapping, anchors and advanced encounter features use the original /digua configuration.",
         "为地下城和团队首领机制提供时间轴语音提示，可选择语音包并调整提醒显示；已安装的然然语音包提供替换音频。音频映射、锚点及高级副本功能使用 /digua 原配置。",
-        "為地下城和團隊首領機制提供時間軸語音提示，可選擇語音包並調整提醒顯示；已安裝的然然語音包提供替換音訊。音訊映射、錨點及進階副本功能使用 /digua 原設定。"
+        "為地城和團隊首領機制提供時間軸語音提示，可選擇語音包並調整提醒顯示；已安裝的然然語音包提供替換音訊。音訊映射、錨點及進階副本功能使用 /digua 原設定。"
     },
       options = {{ keys = {"DIGUA"} }} },
     { name = "DiGua-Ranran", mode = "existing", overlay = true, category = "other", source = "ranrandigua", userFacing = true,
@@ -345,7 +345,7 @@ A.ApplyCatalog({
       note = {
         "NetEase DD's installed data-sync and configuration-import companion. The local package includes Mythic+ data collection and a /ddui import wizard. This description is based on the installed TOC and source; no matching current CurseForge project was verified.",
         "网易 DD 数据同步与配置导入组件。当前安装包包含大秘境数据采集及 /ddui 配置导入向导。\n\n说明依据当前安装包的 TOC 和源代码整理，未核实到对应的当前 CurseForge 项目。",
-        "網易 DD 資料同步與設定匯入元件。目前安裝包包含大秘境資料採集及 /ddui 設定匯入精靈。\n\n說明依據目前安裝包的 TOC 和原始碼整理，未核實到對應的目前 CurseForge 專案。"
+        "網易 DD 資料同步與設定匯入元件。目前安裝包包含傳奇鑰石資料採集及 /ddui 設定匯入精靈。\n\n說明依據目前安裝包的 TOC 和原始碼整理，未核實到對應的目前 CurseForge 專案。"
     },
       options = {{ keys = {"DDUI"} }} },
     { name = "YUI_AuctionHelper", mode = "existing", overlay = true, category = "equipment",

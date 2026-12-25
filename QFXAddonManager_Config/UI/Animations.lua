@@ -162,6 +162,15 @@ local function CreateButtonEffect(button, spec)
         end
     end
     effect.update = Update
+    if spec == presets.reload and group.SetScript then
+        group:SetScript("OnStop", function()
+            local bubble = UI.reloadPrompt
+            if bubble and bubble.QueueAttentionCheck and bubble:IsVisible() and Allowed() and effect.ready
+                and attached[bubble:GetParent()] == effect then
+                bubble:QueueAttentionCheck()
+            end
+        end)
+    end
     frame:SetScript("OnSizeChanged", function()
         if frame:IsVisible() then Update(Allowed()) end
     end)
@@ -187,8 +196,10 @@ function M:SetButton(button, name, enabled, shape)
         if effect.circle ~= circle then
             effect.circle, effect.width = circle, nil
         end
+        if not effect.frame:IsShown() then effect.frame:Show() end
         if effect.frame:IsVisible() then
             local animate = Allowed()
+            if effect.ready and not effect.texture:IsShown() then effect.texture:Show() end
             if effect.width ~= button:GetWidth() or effect.height ~= button:GetHeight()
                 or (effect.ready and animate ~= effect.group:IsPlaying()) then
                 effect.update(animate)
@@ -210,6 +221,11 @@ function M:SetButton(button, name, enabled, shape)
     -- Have the texture and size ready before the first visible FlipBook frame.
     if button:IsVisible() then FitButton(effect, button) end
     frame:Show()
+    if spec == presets.reload and frame:IsVisible() and not visible[frame] then
+        -- A parent visibility transition may defer the child's OnShow.
+        visible[frame] = effect.update
+        effect.update(Allowed())
+    end
     return effect
 end
 
@@ -310,7 +326,7 @@ function M:BindReloadCallout(bubble, orbit, pointer)
     shine:SetSmoothing("IN_OUT")
     shine:SetDuration(period / 2)
     bubble.spin, bubble.pulse = spin, pulse
-    Bind(bubble, function(animate)
+    local function Update(animate)
         if not animate then
             spin:Stop()
             pulse:Stop()
@@ -318,6 +334,33 @@ function M:BindReloadCallout(bubble, orbit, pointer)
         end
         if not spin:IsPlaying() then spin:Play() end
         if not pulse:IsPlaying() then pulse:Play() end
+    end
+    Bind(bubble, Update)
+
+    -- Visibility and native playback can settle after the parent's OnShow.
+    -- Only reconcile the current visual state; never queue a reload action.
+    local queued = false
+    local function Check()
+        if bubble:IsVisible() and not UI.modeReloadInProgress then
+            UI.SetButtonAttention(bubble:GetParent(), true)
+            Update(Allowed())
+        end
+        queued = false
+    end
+    function bubble:QueueAttentionCheck()
+        if queued or not self:IsVisible() then return end
+        queued = true
+        C_Timer.After(0, Check)
+    end
+    bubble:SetScript("OnEvent", bubble.QueueAttentionCheck)
+    bubble:HookScript("OnShow", function(self)
+        self:RegisterEvent("LOADING_SCREEN_DISABLED")
+        self:RegisterEvent("PLAYER_ENTERING_WORLD")
+        self:QueueAttentionCheck()
+    end)
+    bubble:HookScript("OnHide", function(self)
+        self:UnregisterEvent("LOADING_SCREEN_DISABLED")
+        self:UnregisterEvent("PLAYER_ENTERING_WORLD")
     end)
 end
 

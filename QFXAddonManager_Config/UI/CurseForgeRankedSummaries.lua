@@ -489,7 +489,7 @@ UI.SetCurseForgeRankedSummaries([====[
 978121	JiberishUI Custom Class Icons for World of Warcraft	JiberishUI 魔兽世界自定义类图标。	JiberishUI 魔獸世界自訂類別圖標。
 982833	BattlegroundTargets (Mists of Pandaria Classic and Forever)	BattlegroundTargets（熊猫人之谜经典且永远）	BattlegroundTargets（潘達利亞之謎經典且永遠）
 983613	Master your professions with ease by tracking and discovering the details of every craft!	通过追踪和发现每项工艺的细节，轻松掌握您的专业！	透過追蹤和發現每項工藝的細節，輕鬆掌握您的專業！
-985862	Make informed key running decisions with this solo or party Mythic Plus information addon!	使用这个独奏或小队 Mythic Plus 信息插件做出明智的关键跑步决策！	使用這個獨奏或隊伍 Mythic Plus 資訊插件做出明智的關鍵跑步決策！
+985862	Make informed key running decisions with this solo or party Mythic+ information addon!	使用这个单人或小队 Mythic+ 信息插件，做出明智的钥石决策！	使用這個單人或隊伍 Mythic+ 資訊插件，做出明智的鑰石決策！
 997121	Always show Blizzard Raid Frames, even when playing solo. Optional party frames while in a raid.	始终显示暴雪团队框体，即使是单独玩时也是如此。组团时可选的队伍框架。	始終顯示暴雪團隊框架，即使是單獨玩時也是如此。組團時可選的隊伍框架。
 1007342	Adds a back button to the achievements frame that works like a browser history.	向成就框架添加一个后退按钮，其作用类似于浏览器历史记录。	在成就框架中新增一個後退按鈕，其作用類似於瀏覽器歷史記錄。
 1011204	Outfit/equipment manager with quick swap toolbar and scripting. This is a unified version of Outfitter that will work in all flavors of WoW.	带快捷换装工具栏和脚本功能的装备方案管理器。统一版 Outfitter 支持魔兽各客户端。	具備快速換裝工具列與指令碼功能的裝備配置管理器。統一版 Outfitter 支援魔獸各用戶端。
@@ -782,7 +782,7 @@ UI.SetCurseForgeRankedSummaries([====[
 1487603	Shows exact flight time remaining with a sleek progress bar. Works across all WoW versions from Classic to Midnight. No setup needed!	通过光滑的进度条显示准确的剩余飞行时间。适用于从经典版到午夜版的所有 WoW 版本。无需设置！	透過光滑的進度條顯示準確的剩餘飛行時間。適用於從經典版到午夜版的所有 WoW 版本。無需設定！
 1488001	Track all your weekly progress at a glance.	一目了然地追踪您每周的所有进度。	一目了然地追蹤您每週的所有進度。
 1488089	This is a revived version of MSBT	这是 MSBT 的复活版本。	這是 MSBT 的復活版本。
-1488960	Enemy mobs & boss cast tracker for Mythic+ dungeons. Shows Targeted Spells.	大秘境地下城的敌人小怪和 Boss 演员追踪器。显示目标法术。	傳奇+ 地城的敵人小怪和 Boss 演員追蹤器。显示目标法术。
+1488960	Enemy mobs & boss cast tracker for Mythic+ dungeons. Shows Targeted Spells.	大秘境地城的敌人小怪和 Boss 施法追踪器。显示目标法术。	傳奇+ 地城的敵人小怪和 Boss 施法追蹤器。顯示目標法術。
 1489414	Enhanced Macro Sequencer (EMS): free macro sequencer that puts a one button rotation on a single key, with a visual editor, raid, Mythic+, PvP and solo versions, and import from other sequencers, for Retail (Midnight) and WoW Forever.	增强型宏音序器 (EMS)：免费的宏音序器，可在单个按键上进行一键旋转，具有可视化编辑器、raid、大秘境、PvP 和独奏版本，并可从其他音序器导入，适用于正式服（至暗之夜）和魔兽无限服。	增強型巨集音序器 (EMS)：免費的巨集音序器，可在單一按鍵上進行一鍵旋轉，具有視覺化編輯器、raid、傳奇+、PvP 和獨奏版本，並可從其他音序器匯入，適用於正式服（至暗之夜）和魔獸無限服。
 1489424	MyDRs is a lightweight addon for World of Warcraft: Midnight that tracks only player diminishing returns (DR)	MyDRs 是《魔兽世界：午夜》的轻量级插件，仅跟踪玩家收益递减 (DR)	MyDRs 是《魔獸世界：午夜》的輕量級插件，僅追蹤玩家收益遞減 (DR)
 1489891	Improved addon list. Removes addon categories and sorts enabled addons to the top and disabled addons at the bottom.	改进的插件列表。删除插件类别并将启用的插件排序到顶部，禁用的插件排序到底部。	改進的插件列表。刪除插件類別並將啟用的插件排序到頂部，禁用的插件排序到底部。

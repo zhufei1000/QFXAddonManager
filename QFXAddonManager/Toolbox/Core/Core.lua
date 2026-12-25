@@ -1048,6 +1048,10 @@ local function InitializeSavedVariables()
     if ns.MigrateDB then ns.MigrateDB(QFXAddonManagerToolboxDB) end
     ns.db = QFXAddonManagerToolboxDB
     MarkCurrentModuleDefaultsApplied()
+    -- Chat Bar is off by default and may first load in a later session.
+    if isFreshInstall and ns.db.modules.chat_bar then
+        ns.db.modules.chat_bar.initialGapPending = true
+    end
 end
 
 local eventFrame = CreateFrame("Frame")

@@ -689,7 +689,7 @@ mythicplusmeta	combat
 mythicpluspageextension	ui
 mythicpluspullreestimated	raid
 mythicplustweaks	chat
-mythicplusutility	raid	Mythic Plus Utility
+mythicplusutility	raid	Mythic+ Utility
 myusknowledgepointstracker	equipment
 naowhsmartreminders	raid
 narcissus	ui	Narcissus

@@ -625,7 +625,7 @@ ns.RegisterModule(KEY, {
                 s:Dropdown(ui.L("Growth Direction"), function() return db.direction end,
                     function(v) SetOption(db, "direction", v) end,
                     { { text = ui.L("Left"), value = "LEFT" }, { text = ui.L("Right"), value = "RIGHT" } }, 118, 160)
-                s:ButtonRow({ { text = ui.L("Reset Position"), onClick = function() ResetPosition(db); ui.Refresh() end } })
+                s:ButtonRow({ { text = ui.L("Reset Position"), width = 110, onClick = function() ResetPosition(db); ui.Refresh() end } })
                 page:AddSection(s)
             end,
         },

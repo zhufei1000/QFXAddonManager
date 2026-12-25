@@ -938,7 +938,7 @@ ns.RegisterModule(KEY, {
                     end
                 end
                 s:ButtonRow({
-                    { text = ui.L("Reset Abbreviations"), width = 130, onClick = function()
+                    { text = ui.L("Reset Abbreviations"), width = 150, onClick = function()
                         RestoreCurrentSeasonAbbr(db); ui.Refresh()
                     end },
                     { text = ui.L("Refresh"),             width = 92,  onClick = function()

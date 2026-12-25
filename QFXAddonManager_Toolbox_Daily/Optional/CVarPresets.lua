@@ -401,7 +401,7 @@ ns.RegisterModule(KEY, {
                 }, { columns = 2 })
                 s:ButtonRow({
                     { text = ui.L("Apply Now"), width = 92, onClick = function() ApplyCurrentSettings(db); ui.Refresh() end },
-                    { text = ui.L("Reset to Recommended"), width = 128, onClick = function() ResetToRecommended(db); ui.Refresh() end },
+                    { text = ui.L("Reset to Recommended"), width = 150, onClick = function() ResetToRecommended(db); ui.Refresh() end },
                 })
                 page:AddSection(s)
 

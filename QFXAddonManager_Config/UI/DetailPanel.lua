@@ -394,7 +394,7 @@ local function BuildFactoryDetail(panel, item, W)
         if openOptions or canEditCommand then
             buttons[#buttons + 1] = {
                 text = L.OPEN_OPTIONS or "Open Options",
-                width = 110,
+                width = UI.OPEN_OPTIONS_WIDTH,
                 onClick = function()
                     if commandBox and commandBox:HasFocus() then
                         commandBox:ClearFocus()

@@ -7,7 +7,7 @@ A.ApplyCatalog({
       note = {
         "Plans Mythic+ routes using dungeon maps, enemy data, enemy-force counts and pull groups. Routes can be saved and shared. The load-on-demand UI module is managed with the main addon.",
         "结合地下城地图、怪物数据、敌方兵力进度和拉怪分组规划大秘境路线，可保存并分享方案。按需加载的 UI 子模块随主插件管理。",
-        "結合地下城地圖、怪物資料、敵方兵力進度和拉怪分組規劃大秘境路線，可儲存並分享方案。按需載入的 UI 子模組隨主插件管理。"
+        "結合地城地圖、怪物資料、敵方兵力進度和拉怪分組規劃傳奇鑰石路線，可儲存並分享方案。按需載入的 UI 子模組隨主插件管理。"
     },
       options = {{ keys = {"MDT", "MYTHICDUNGEONTOOLS"} }} },
     { name = "RaiderIO", mode = "patch",

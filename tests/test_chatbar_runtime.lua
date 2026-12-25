@@ -176,7 +176,7 @@ date, time = os.date, os.time
 __testNow = 1700000000
 time = function() return __testNow end
 
-local ns = { Builtin = {}, db = { modules = {} }, L = function(key) return key end }
+local ns = { Builtin = { files = {}, loaded = {} }, db = { modules = {} }, L = function(key) return key end }
 ns.Print = noop
 ns.GetResolvedLocale = function() return "enUS" end
 ns.RequestConfigRefresh = noop
@@ -190,7 +190,9 @@ local core = "QFXAddonManager/Toolbox/Core/"
 local chat = "QFXAddonManager_Toolbox_ChatBar/ChatBar/"
 loadModule(core .. "Defaults.lua")
 loadModule(core .. "Compat.lua")
-loadModule(core .. "Core.lua")
+local coreSource = readSource(core .. "Core.lua"):gsub("local eventFrame = CreateFrame",
+    "ns.testInitDB = InitializeSavedVariables\nlocal eventFrame = CreateFrame", 1)
+loadModule(core .. "Core.lua", coreSource)
 loadModule(chat .. "ChatBarData.lua")
 
 -- Wrap the local normalizer after its definition; every call from any closure
@@ -247,7 +249,16 @@ end
 
 -- 1) ChatBar hooks: enabled anchoring plus disabled/non-following fast exits.
 local chatInfo = assert(ns.modules.chat_bar)
+QFXAddonManagerToolboxDB = { modules = { chat_bar = { gap = 7 } } }
+ns.testInitDB()
+assert(not ns.db.modules.chat_bar.initialGapPending and ns.db.modules.chat_bar.gap == 7)
+QFXAddonManagerToolboxDB = nil
+ns.testInitDB()
+assert(ns.db.modules.chat_bar.initialGapPending and not ns.db.modules.chat_bar.enabled)
+ns.testInitDB() -- A reload while still disabled must preserve the pending fit.
 local chatDB = ns.GetModuleDB("chat_bar")
+assert(chatDB.initialGapPending)
+chatFrame.width = 0
 chatDB.enabled = true
 chatDB.attachEditBox = true
 chatDB.editBoxWidthMode = "original"
@@ -255,6 +266,83 @@ chatDB.editBoxPosition = "above"
 chatDB.editBoxAlignment = "left"
 ns.ApplyModule("chat_bar")
 assert(chatInfo.__enabled and chatInfo.__initialized)
+do
+    assert(chatDB.initialGapPending, "wait for a usable chat frame")
+    local visible = chatDB.buttonProfiles.full.visible
+    local saved = ns.CopyTable(visible)
+    for key in pairs(visible) do visible[key] = key == "say" or key == "yell" or key == "party" end
+    local label = QFXToolBox_ChatBar_yell.label
+    label.GetUnboundedStringWidth = function() return 50 end
+    chatFrame.GetEffectiveScale = function() return 0.8 end
+    local buttonsWidth = chatDB.buttonSize * 2 + 50 + 6 + 2 * math.abs(chatDB.labelOffsetX)
+    chatFrame.width = (buttonsWidth + 11) * chatDB.scale / 0.8
+    RunScripts(chatFrame, "OnSizeChanged")
+    assert(not chatDB.initialGapPending and chatDB.gap == 5 and chatDB.modeSettings.color_text.gap == 5)
+    assert(math.abs(ChatBar:GetWidth() - buttonsWidth - 10) < 1)
+    chatFrame.width = 520
+    RunScripts(chatFrame, "OnSizeChanged")
+    chatInfo.ApplySettings(chatInfo, chatDB)
+    assert(chatDB.gap == 5, "resize and rebuild must preserve the chosen gap")
+    chatDB.initialGapPending, chatDB.layout = true, "vertical"
+    chatInfo.ApplySettings(chatInfo, chatDB)
+    assert(chatDB.initialGapPending and chatDB.gap == 5)
+    chatDB.layout = "horizontal"
+    chatInfo.ApplySettings(chatInfo, chatDB)
+    assert(chatDB.gap == 8 and not chatDB.initialGapPending)
+    chatDB.initialGapPending, chatFrame.width = true, 100
+    chatInfo.ApplySettings(chatInfo, chatDB)
+    assert(chatDB.gap == 0 and not chatDB.initialGapPending)
+    chatFrame.width, chatFrame.GetEffectiveScale, label.GetUnboundedStringWidth = 520, nil, nil
+    for key, value in pairs(saved) do visible[key] = value end
+    chatInfo.ApplySettings(chatInfo, chatDB)
+    print("PASS: ChatBar first-install spacing, delayed width, scaling, bounds and saved settings")
+end
+do
+    local locale, style, layout = ns.GetResolvedLocale, chatDB.appearanceStyle, chatDB.layout
+    local clientLocale = GetLocale
+    ns.GetResolvedLocale = function() return "zhCN" end
+    GetLocale = ns.GetResolvedLocale
+    local function apply(text, direction)
+        chatDB.customText.yell = text
+        chatDB.layout = direction or "horizontal"
+        chatInfo.ApplySettings(chatInfo, chatDB)
+    end
+    for _, mode in ipairs({ "color_text", "qfx", "native" }) do
+        chatDB.appearanceStyle = mode
+        apply("喊")
+        assert(chatDB.appearanceStyle == mode)
+        local native = mode == "native"
+        local suffix = native and "_Native" or ""
+        local yell = assert(_G["QFXToolBox_ChatBar_yell" .. suffix])
+        local party = assert(_G["QFXToolBox_ChatBar_party" .. suffix])
+        local bar = yell:GetParent()
+        local label = native and yell:CreateFontString() or yell.label
+        if native then
+            yell.GetFontString = function() return label end
+            yell.SetText = function(_, text) label:SetText(text) end
+        end
+        label.GetUnboundedStringWidth = function(self) return #self:GetText() / 3 * 18 end
+        apply("喊")
+        local one, total, x = yell:GetWidth(), bar:GetWidth(), select(4, party:GetPoint(1))
+        apply("大喊")
+        local two = yell:GetWidth()
+        apply("大声喊")
+        local three = yell:GetWidth()
+        assert(one < two and two < three and three >= 54 and label:GetText() == "大声喊")
+        assert(native or label:GetWidth() == three)
+        assert(math.abs(bar:GetWidth() - total - (three - one)) < 1)
+        assert(math.abs(select(4, party:GetPoint(1)) - x - (three - one)) < 1)
+        apply("大声喊", "vertical")
+        assert(math.abs(bar:GetWidth() - three) < 1 and select(4, yell:GetPoint(1)) == 0)
+        apply("喊")
+        assert(yell:GetWidth() == one and bar:GetWidth() == total)
+        label.GetUnboundedStringWidth = nil
+        if native then yell.GetFontString, yell.SetText = nil, nil end
+    end
+    GetLocale, ns.GetResolvedLocale, chatDB.appearanceStyle = clientLocale, locale, style
+    apply(nil, layout)
+    print("PASS: ChatBar variable label widths, horizontal spacing, vertical sizing and reuse")
+end
 __testEnsureDBCalls = 0
 
 editBox:Show()

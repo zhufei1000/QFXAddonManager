@@ -18,10 +18,13 @@ local function Settings(ctx)
                 setValue = function(v) addon:SetAutoRules({[key] = v}, true) end })
         end
         p:Section(A.Text("Whisper templates", "密语模板", "密語範本"))
-        for _, pair in ipairs({ {"mythicplus", "Mythic+", "大秘境"}, {"raid", "Raid", "团队副本"} }) do
+        for _, pair in ipairs({
+            { "mythicplus", A.Text("Mythic+ template", "大秘境密语模板", "傳奇鑰石密語範本") },
+            { "raid", A.Text("Raid template", "团队副本密语模板", "團隊副本密語範本") },
+        }) do
             local mode = pair[1]
             p:Row({ type = "input", layout = "stacked",
-                text = A.Text(pair[2] .. " template", pair[3] .. "密语模板", pair[3] .. "密語範本"), tooltip = "%player%  %item%",
+                text = pair[2], tooltip = "%player%  %item%",
                 getValue = function() return addon:GetWhisperTemplate(mode) end,
                 setValue = function(v)
                     addon:SetWhisperTemplates(mode == "mythicplus" and v or addon.db.mplusWhisperTemplate,
