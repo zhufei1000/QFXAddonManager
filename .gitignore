@@ -14,6 +14,7 @@
 !/tools/
 /tools/*
 !/tools/build_addon.py
+!/tools/prepare_manager_animations.py
 !/tools/build_cf_ranked_summaries.py
 !/tools/release.py
 !/tools/audit_localization.py

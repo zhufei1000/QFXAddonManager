@@ -9,7 +9,8 @@ UI.Animations = M
 local W = UI.GetWidgets()
 local unpack = table.unpack or unpack
 -- All sheets use the same 8x8 grid and transparent overscan. Only bind a
--- texture when a control actually requests its preset.
+-- texture when a control actually requests its preset. Width/height describe
+-- the frame baked by prepare_manager_animations.py, independent of UI scale.
 local function Sheet(name, duration, width, height)
     local file = "motion-" .. name
     return { wide = file .. ".blp", compact = file .. "-compact.blp",
@@ -17,11 +18,13 @@ local function Sheet(name, duration, width, height)
         columns = 8, rows = 8, duration = duration,
         scaleX = 1 + 16 / (width or 108), scaleY = 1 + 14 / (height or 24) }
 end
+-- The two opposing sparks exchange places after half a revolution.
+local reloadPeriod = 1.92
 local presets = {
-    reload   = Sheet("reload", 1.92, 90, 24),
+    reload   = Sheet("reload", reloadPeriod / 2, 90, 24),
     settings = Sheet("settings", 2.56, 110, 20),
     prism    = Sheet("prism", 2.56),
-    eclipse  = Sheet("eclipse", 1.92),
+    eclipse  = Sheet("eclipse", 1.92, 110, 20),
     amethyst = Sheet("amethyst", 3.84),
     tide     = Sheet("tide", 2.56),
 }
@@ -141,6 +144,8 @@ local function CreateButtonEffect(button, spec)
     frame:Hide()
     frame:EnableMouse(false)
     local texture = W.NoSnap(frame:CreateTexture(nil, "OVERLAY"))
+    -- The baked sheet stores light intensity in alpha, including its soft halo.
+    texture:SetBlendMode("ADD")
     texture:SetPoint("CENTER", frame, "CENTER")
     local ok, group, flip = pcall(CreateFlipBook, texture, spec)
     if not ok or not flip then
@@ -307,10 +312,10 @@ function M:BindBubble(bubble)
     end)
 end
 
--- One revolution every four button loops. The star pulses on the same beat
+-- One revolution every four full orbits. The star pulses on the same beat
 -- as the paired sparks travelling around the button below the callout.
 function M:BindReloadCallout(bubble, orbit, pointer)
-    local period = presets.reload.duration
+    local period = reloadPeriod
     local spin = orbit:CreateAnimationGroup()
     spin:SetLooping("REPEAT")
     local turn = spin:CreateAnimation("Rotation")

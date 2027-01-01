@@ -198,8 +198,8 @@ loadModule(chat .. "ChatBarData.lua")
 -- Wrap the local normalizer after its definition; every call from any closure
 -- sees the same upvalue and increments the counter.
 local chatSource = readSource(chat .. "ChatBar.lua")
-local ensureAnchor = "local function FindChannelByKeyword(keyword)"
-local ensurePattern = "local function FindChannelByKeyword%(keyword%)"
+local ensureAnchor = "local function FindChannelByKeyword"
+local ensurePattern = ensureAnchor
 local ensureWrapper = [[
 EnsureDB = (function(original)
     return function(db)
@@ -264,7 +264,15 @@ chatDB.attachEditBox = true
 chatDB.editBoxWidthMode = "original"
 chatDB.editBoxPosition = "above"
 chatDB.editBoxAlignment = "left"
+local tabFallback
+function editBox:SecureTabPressed() end
+hooksecurefunc = function(box, method, callback)
+    assert(box == editBox and method == "SecureTabPressed" and not tabFallback)
+    tabFallback = callback
+end
 ns.ApplyModule("chat_bar")
+hooksecurefunc = nil
+assert(tabFallback)
 assert(chatInfo.__enabled and chatInfo.__initialized)
 do
     assert(chatDB.initialGapPending, "wait for a usable chat frame")
@@ -362,6 +370,97 @@ editBox:SetFocus()
 assert(editBox:GetText() == "normal chat input" and editBox.focusCount == 1,
     "attachment hooks do not replace chat text or focus handling")
 
+do
+    local shift, locked, reads, writes = false, false, 0, 0
+    local oldShift = IsShiftKeyDown
+    InCombatLockdown = function() return true end
+    IsShiftKeyDown = function() return shift end
+    LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2
+    IsInGroup = function(category) return category == LE_PARTY_CATEGORY_HOME end
+    IsInRaid = function() return false end
+    IsInGuild = function() return false end
+    local restricted = {}
+    issecretvalue = function(v) return rawequal(v, restricted) or rawequal(v, 97) end
+    GetChannelList = function()
+        reads = reads + 1
+        return 97, "General", false, 2, "General", restricted, 3, "General", false, 4, "Trade", true
+    end
+    local lookups = 0
+    GetChannelName = function() lookups = lookups + 1; return 4, "Trade" end
+    local chatType, channel = "SAY"
+    function editBox:GetChatType() return chatType end
+    function editBox:CanChangeAttribute() return not locked end
+    function editBox:GetChannelTarget() return channel end
+    function editBox:SetChannelTarget(id) channel = id end
+    function editBox:SetChatType(target) chatType = target; writes = writes + 1 end
+    function editBox:UpdateHeader() self.headerUpdates = (self.headerUpdates or 0) + 1 end
+    local visible = chatDB.buttonProfiles.full.visible
+    local saved = ns.CopyTable(visible)
+    for key in pairs(visible) do
+        visible[key] = key == "say" or key == "yell" or key == "party" or key == "general" or key == "trade"
+    end
+    local function tab(expected)
+        local before = writes
+        assert(ChatEdit_CustomTabPressed(editBox) and chatType == expected, "failed combat Tab to " .. expected)
+        assert(writes == before + 1 and editBox.headerUpdates == writes)
+    end
+    tab("YELL")
+    tab("PARTY")
+    assert(reads == 0 and lookups == 0, "combat Tab between normal types must not probe channels")
+    tab("CHANNEL")
+    assert(channel == 3 and reads == 1, "skip secret channel IDs and flags")
+    tab("SAY")
+    assert(reads == 2 and lookups == 0, "disabled channels must not re-enter via name lookup")
+    shift = true
+    tab("CHANNEL")
+    tab("PARTY")
+    shift = false
+    GetChannelList = function() error("combat channel list unavailable") end
+    tab("SAY")
+    visible.raid, visible.instance, visible.guild = true, true, true
+    IsInGroup, IsInRaid, IsInGuild = function() return true end, function() return true end, function() return true end
+    editBox:SetText(restricted)
+    chatType = "PARTY"
+    tab("RAID")
+    tab("INSTANCE_CHAT")
+    tab("GUILD")
+    tab("SAY")
+    assert(editBox:GetText() == restricted, "never rewrite a restricted draft")
+    editBox:SetText("normal chat input")
+    tabFallback(editBox)
+    assert(chatType == "SAY", "the normal Tab callback must not advance twice")
+    local normal = ChatEdit_CustomTabPressed
+    ChatEdit_CustomTabPressed = function() return false end
+    tabFallback(editBox)
+    assert(chatType == "YELL", "unclaimed combat Tab must survive a replaced callback")
+    chatDB.tabCycleChatType = false
+    tabFallback(editBox)
+    assert(chatType == "YELL", "the fallback must respect the setting")
+    chatDB.tabCycleChatType = true
+    InCombatLockdown = function() return false end
+    tabFallback(editBox)
+    assert(chatType == "YELL", "a later callback keeps its normal out-of-combat behavior")
+    InCombatLockdown = function() return true end
+    ChatEdit_CustomTabPressed = normal
+    locked = true
+    local before = writes
+    assert(not ChatEdit_CustomTabPressed(editBox) and writes == before)
+    locked = false
+    editBox:SetText("/tar")
+    assert(not ChatEdit_CustomTabPressed(editBox))
+    editBox:SetText("normal chat input")
+    for _, target in ipairs({"WHISPER", "BN_WHISPER"}) do
+        chatType = target
+        assert(not ChatEdit_CustomTabPressed(editBox))
+    end
+    assert(writes == before and editBox:GetText() == "normal chat input" and editBox.focusCount == 1)
+    for key, value in pairs(saved) do visible[key] = value end
+    IsShiftKeyDown, InCombatLockdown, issecretvalue = oldShift, nil, nil
+    LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = nil, nil
+    IsInGroup, IsInRaid, IsInGuild, GetChannelList, GetChannelName = nil, nil, nil, nil, nil
+    print("PASS: combat Tab, Shift+Tab, channel restrictions, text, focus and native Tab handling")
+end
+
 -- Turning attachment off while ChatBar stays enabled must restore an active
 -- anchored edit box, without making a disabled hook normalize the DB.
 chatDB.attachEditBox = false
@@ -388,6 +487,11 @@ assert(__testEnsureDBCalls == 0, "original-width layout ignores unrelated chat-f
 chatDB.enabled = false
 ns.ApplyModule("chat_bar")
 assert(not chatInfo.__enabled)
+InCombatLockdown = function() return true end
+local updates = editBox.headerUpdates
+tabFallback(editBox)
+assert(editBox.headerUpdates == updates, "a disabled module leaves native Tab alone")
+InCombatLockdown = nil
 assert(editBox:GetNumPoints() == 1 and editBox.points[1][1] == "TOPLEFT"
     and editBox:GetWidth() == 333 and editBox:GetHeight() == 27,
     "module disable restores the captured placement before hooks go quiet")

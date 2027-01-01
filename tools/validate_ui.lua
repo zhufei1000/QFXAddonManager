@@ -114,6 +114,7 @@ function methods:GetBottom() return 0 end
 function methods:SetColorTexture(...) self.color = { ... } end
 function methods:SetTextColor(...) self.textColor = { ... } end
 function methods:SetTexture(v, _, _, filter) self.texture, self.atlas, self.filterMode = v, nil, filter end
+function methods:SetBlendMode(v) self.blendMode = v end
 function methods:SetSnapToPixelGrid(value) self.snapToPixelGrid = value end
 function methods:GetTexture() return self.texture end
 function methods:SetAlpha(v) self.alpha = v end
@@ -795,7 +796,8 @@ local optionsEffect = assert(animations:GetButtonEffect(openButton))
 do
     local effect = optionsEffect
     assert(effect.texture.texture:find("motion-eclipse.blp", 1, true) and not effect.group.playing)
-    assert(effect.texture:IsVisible() and effect.texture:GetWidth() > openButton:GetWidth())
+    assert(effect.texture:IsVisible() and effect.texture.blendMode == "ADD")
+    assert(math.abs(effect.texture:GetWidth() - 126) < .001 and effect.texture:GetHeight() == 34)
     assert(not effect.frame.mouseEnabled and not QFXGlow:IsActive(openButton, "QFXAddonManager.openOptions"))
     W:SetMotionEnabled(true)
     W:Refresh(UI.detailPanel.factoryContent)
@@ -1178,13 +1180,13 @@ assert(AM.openedOptions == "sentinel", "Reopening must not reopen the selected a
 assert(QFXGlow:GetStatus().ticking == 0, "Button effects must not start a Lua animation driver")
 assert(reloadState.group.playing and reloadState.group.looping == "REPEAT")
 assert(reloadState.flip.rows == 8 and reloadState.flip.columns == 8 and reloadState.flip.flipFrames == 64)
-assert(reloadState.flip.duration == 1.92 and reloadState.texture.coords[2] == 1)
+assert(reloadState.flip.duration == .96 and reloadState.texture.coords[2] == 1)
 do
     local plays = reloadState.group.playCount
     local spins = bubble.spin.playCount
     assert(bubble.spin.playing and bubble.pulse.playing)
-    assert(bubble.spin.animation.duration == reloadState.flip.duration * 4)
-    assert(bubble.pulse.animation.duration == reloadState.flip.duration / 2)
+    assert(bubble.spin.animation.duration == 7.68)
+    assert(bubble.pulse.animation.duration == .96)
     assert(bubble._qfxEntrance and bubble:GetAlpha() == 0.45, "Reload hint should rise and fade in")
     UI.UpdateReloadPrompt()
     assert(bubble.spin.playCount == spins, "Refreshing the visible callout must not restart the dial")
@@ -1345,11 +1347,12 @@ do
     animations:TogglePreview()
     local preview = assert(animations.preview)
     local effects = {}
-    for name, seconds in pairs({reload=1.92, settings=2.56, prism=2.56, eclipse=1.92, amethyst=3.84, tide=2.56}) do
+    for name, seconds in pairs({reload=.96, settings=2.56, prism=2.56, eclipse=1.92, amethyst=3.84, tide=2.56}) do
         local sample = assert(preview.samples[name])
         local fx = assert(animations:GetButtonEffect(sample))
         assert(fx.flip.duration == seconds and fx.flip.flipFrames == 64 and fx.group.looping == "REPEAT")
         assert(fx.texture.texture:find("motion-" .. name .. ".blp", 1, true))
+        assert(fx.texture.blendMode == "ADD" and fx.texture.filterMode == "TRILINEAR")
         assert(not fx.frame:GetScript("OnUpdate") and not sample:GetScript("OnUpdate"))
         effects[name] = fx
     end

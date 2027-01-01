@@ -954,7 +954,7 @@ local function EnsureDB(db)
 end
 
 
-local function FindChannelByKeyword(keyword)
+local function FindChannelByKeyword(keyword, joined)
     if not keyword or keyword == "" then return nil, nil end
     local keywords = type(keyword) == "table" and keyword or { keyword }
 
@@ -970,8 +970,8 @@ local function FindChannelByKeyword(keyword)
     local function ToChannelID(id, name)
         name = SafeString(name)
         if not name then return nil end
-        local ok, idNumber = pcall(tonumber, id)
-        if ok and type(idNumber) == "number" and idNumber > 0 then
+        local idNumber = ns.Compat.SafeNumber(id)
+        if idNumber and idNumber > 0 then
             return idNumber, name
         end
         return nil
@@ -985,17 +985,15 @@ local function FindChannelByKeyword(keyword)
     -- An unreadable disabled flag fails closed so a locked-down channel is not
     -- silently selected.
     local function IsDisabledChannel(value)
-        if type(value) ~= "boolean" then return false end
-        local ok, isTrue = pcall(function() return value == true end)
-        if not ok then return true end
-        return isTrue == true
+        if ns.Compat.IsSecretValue(value) then return true end
+        return value == true
     end
 
     -- GetChannelList() reports every joined channel, custom channels included,
     -- and flags disabled zone channels; GetChannelName alone can miss custom
     -- channels on Retail 12.x.
-    if type(GetChannelList) == "function" then
-        local results = { pcall(GetChannelList) }
+    if joined or type(GetChannelList) == "function" then
+        local results = joined or { pcall(GetChannelList) }
         if results[1] then
             for i = 2, #results - 2, 3 do
                 local id, name = ToChannelID(results[i], results[i + 1])
@@ -1004,6 +1002,9 @@ local function FindChannelByKeyword(keyword)
                 end
             end
         end
+        -- The combat snapshot is authoritative. A blind name/index probe
+        -- would reintroduce a disabled or restricted channel.
+        if joined then return nil end
     end
 
     -- Direct name lookup: not limited by the local channel index range, so
@@ -1191,11 +1192,9 @@ local ChatTypeFeature = (function()
                 targets[#targets + 1] = { chatType = chatType }
                 return
             end
-            if not channelKeyword then return end
-            local id = FindChannelByKeyword(channelKeyword)
-            if not id or id <= 0 or seen["C" .. tostring(id)] then return end
-            seen["C" .. tostring(id)] = true
-            targets[#targets + 1] = { chatType = "CHANNEL", channelKeyword = channelKeyword, channelID = id }
+            if channelKeyword then
+                targets[#targets + 1] = { chatType = "CHANNEL", channelKeyword = channelKeyword }
+            end
         end
         for _, cfg in ipairs(GetOrderedConfigsForStyle(db, ResolveAppearanceStyle(db), true)) do
             if cfg.compactAction == "say_yell" then
@@ -1230,19 +1229,30 @@ local ChatTypeFeature = (function()
     local function GetEditBoxChannelID(editBox)
         if type(editBox.GetChannelTarget) ~= "function" then return nil end
         local id = SafeCall(editBox.GetChannelTarget, editBox)
-        local ok, idNumber = pcall(tonumber, id)
-        if ok and type(idNumber) == "number" then return idNumber end
-        return nil
+        return ns.Compat.SafeNumber(id)
     end
 
-    local function Cycle(editBox, reverse, db)
-        db = db or DB()
-        EnsureDB(db)
+    local function Cycle(editBox, reverse, db, currentType)
+        local combat = ns.Compat.InCombatLockdown()
+        if combat and type(editBox.CanChangeAttribute) == "function"
+            and ReadBooleanCall(editBox.CanChangeAttribute, editBox) ~= true then return false end
         local targets = BuildTargets(db)
         if #targets == 0 then return false end
 
-        local currentType = GetEditBoxChatType(editBox)
-        local currentChannel = GetEditBoxChannelID(editBox)
+        -- Most presses only move between standard types. Resolve numbered
+        -- channels on demand, sharing at most one joined list per combat Tab.
+        local joined
+        local function ChannelID(target)
+            if target.channelID == nil then
+                if combat and not joined then
+                    joined = type(GetChannelList) == "function" and { pcall(GetChannelList) } or {}
+                end
+                local ok, id = pcall(FindChannelByKeyword, target.channelKeyword, joined)
+                target.channelID = ok and id or false
+            end
+            return target.channelID
+        end
+        local currentChannel = currentType == "CHANNEL" and GetEditBoxChannelID(editBox)
         local currentIndex
         for i, target in ipairs(targets) do
             if target.chatType == currentType then
@@ -1250,7 +1260,7 @@ local ChatTypeFeature = (function()
                     currentIndex = i
                     break
                 end
-                if currentChannel and currentChannel > 0 and target.channelID == currentChannel then
+                if currentChannel and currentChannel > 0 and ChannelID(target) == currentChannel then
                     currentIndex = i
                     break
                 end
@@ -1259,14 +1269,12 @@ local ChatTypeFeature = (function()
 
         local step = reverse and -1 or 1
         local start = currentIndex or (reverse and 1 or #targets)
-        for offset = 1, #targets do
+        for offset = 1, currentIndex and #targets - 1 or #targets do
             local index = ((start - 1 + step * offset) % #targets) + 1
             local target = targets[index]
-            -- Channel targets were already resolved through GetChannelList /
-            -- GetChannelName when the list was built, so only chat types need
-            -- a final availability check here.
             if target.chatType == "CHANNEL" then
-                return SetChatTypeSafe(editBox, "CHANNEL", target.channelID)
+                local id = ChannelID(target)
+                if id and id ~= currentChannel then return SetChatTypeSafe(editBox, "CHANNEL", id) end
             elseif IsChatTypeAvailable(target.chatType) then
                 return SetChatTypeSafe(editBox, target.chatType)
             end
@@ -1353,28 +1361,46 @@ local ChatTypeFeature = (function()
         end
     end
 
+    local function TryCycle(editBox)
+        if not state.active or not editBox then return nil end
+
+        -- Module init and settings changes already normalized the DB.
+        local db = DB()
+        if db.enabled == false or db.tabCycleChatType == false then return nil end
+
+        -- Keep Blizzard's /command autocomplete and whisper target cycling.
+        local text = SafeString(SafeCall(editBox.GetText, editBox))
+        if text and text:sub(1, 1) == "/" then return nil end
+        local chatType = GetEditBoxChatType(editBox)
+        if not chatType or chatType == "WHISPER" or chatType == "BN_WHISPER" then return nil end
+
+        local reverse = ReadBooleanCall(IsShiftKeyDown) == true
+        local ok, handled = pcall(Cycle, editBox, reverse, db, chatType)
+        return ok and handled == true or nil
+    end
+
     local function Handler(editBox)
         local previous = state.previous
         if type(previous) == "function" and previous ~= Handler then
             local ok, handled = pcall(previous, editBox)
-            if ok and handled then return handled end
+            if ok and not ns.Compat.IsSecretValue(handled) and handled then return handled end
         end
-        if not state.active or not editBox then return nil end
+        return TryCycle(editBox)
+    end
 
-        -- The DB is normalized during module init; read the flag directly so a
-        -- Tab press does not run the full normalization twice.
-        local db = DB()
-        if db.tabCycleChatType == false then return nil end
+    -- A later addon can replace the global callback. Blizzard reaches this
+    -- method only when neither autocomplete nor the active callback took Tab.
+    local function AfterNativeTab(editBox)
+        if state.active and rawget(_G, "ChatEdit_CustomTabPressed") ~= Handler
+            and ns.Compat.InCombatLockdown() then
+            TryCycle(editBox)
+        end
+    end
 
-        -- Keep Blizzard's /command autocomplete and whisper target cycling.
-        local text = SafeString(SafeCall(editBox.GetText, editBox)) or ""
-        if text:sub(1, 1) == "/" then return nil end
-        local chatType = GetEditBoxChatType(editBox)
-        if chatType == "WHISPER" or chatType == "BN_WHISPER" then return nil end
-
-        local reverse = ReadBooleanCall(IsShiftKeyDown) == true
-        local ok, handled = pcall(Cycle, editBox, reverse, db)
-        return ok and handled == true or nil
+    local function BindTabFallback(editBox)
+        if type(hooksecurefunc) == "function" and type(editBox.SecureTabPressed) == "function" then
+            pcall(hooksecurefunc, editBox, "SecureTabPressed", AfterNativeTab)
+        end
     end
 
     local function Install()
@@ -1399,7 +1425,7 @@ local ChatTypeFeature = (function()
         editBoxState.explicitOpen = nil
     end
 
-    return { Install = Install, Uninstall = Uninstall }
+    return { Install = Install, Uninstall = Uninstall, BindTabFallback = BindTabFallback }
 end)()
 
 local function RunChatSlashCommand(commandText)
@@ -2045,6 +2071,7 @@ local function HookEditBoxes()
 
         if not editBoxState.hooked[editBox] then
             editBoxState.hooked[editBox] = true
+            ChatTypeFeature.BindTabFallback(editBox)
             SafeCall(editBox.HookScript, editBox, "OnShow", function(self)
                 if not editBoxState.enabled then return end
                 local db = DB()
